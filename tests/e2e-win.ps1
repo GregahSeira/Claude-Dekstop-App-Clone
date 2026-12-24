@@ -237,7 +237,7 @@ OpenOne; Start-Sleep 4; Tautan; Check 'tautan masuk ke akun utama kalau itu yang
 # Saat satu jendela Claude diminimalkan, Windows memajukan yang satunya. Itu baru dihitung dipakai kalau diklik atau dibiarkan di depan.
 OpenTwo; Start-Sleep 4; [W]::Minimize($K); Start-Sleep 1; $naik = [W]::Front() -eq $U; "  naik=$naik"; Tautan
 Check 'Claude 2 diminimalkan, akun utama muncul sendiri: tautan tetap ke Claude 2' { $naik -and [W]::Front() -eq $K } 15; Depan
-OpenOne; Start-Sleep 4; [W]::Minimize($U); Start-Sleep 1; $naik = [W]::Front() -eq $K; "  naik=$naik"; [W]::Click(512, 200); Start-Process charmap; Start-Sleep 2; Depan; Tautan
+OpenOne; Start-Sleep 4; [W]::Minimize($U); Start-Sleep 1; $naik = [W]::Front() -eq $K; "  naik=$naik"; [W]::Click(512, 200); Start-Process charmap; foreach ($i in 1..20) { Start-Sleep 1; if ([W]::Front() -ne $K) { break } }; Depan; Tautan
 Check 'Claude 2 muncul sendiri lalu diklik: tautan ke Claude 2' { $naik -and [W]::Front() -eq $K } 15; Depan; Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process
 OpenOne; Start-Sleep 4; [W]::Minimize($U); Start-Sleep 8; $naik = [W]::Front() -eq $K; "  naik=$naik"; Tautan
 Check 'Claude 2 muncul sendiri lalu dibiarkan di depan: tautan ke Claude 2' { $naik -and [W]::Front() -eq $K } 15; Depan
