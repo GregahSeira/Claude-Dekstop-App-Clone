@@ -10,22 +10,25 @@ concurrency:
   cancel-in-progress: true
 jobs:
   uji:
-    name: ${{ matrix.os }} ${{ matrix.varian }}
+    name: ${{ matrix.os }} ${{ matrix.varian }} ${{ matrix.bagian }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025, windows-11-arm]
         varian: [msix]
+        bagian: [akun, tautan]
         include:
-          - { os: windows-2025, varian: exe }
+          - { os: windows-2025, varian: exe, bagian: akun }
+          - { os: windows-2025, varian: exe, bagian: tautan }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
       CLAUDE_VARIAN: ${{ matrix.varian }}
+      CLAUDE_BAGIAN: ${{ matrix.bagian }}
     steps:
       - uses: actions/checkout@v5
       - shell: powershell
         run: .\tests\e2e-win.ps1
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "bukti-${{ matrix.os }}-${{ matrix.varian }}", path: out, if-no-files-found: ignore, retention-days: 7 }
+        with: { name: "bukti-${{ matrix.os }}-${{ matrix.varian }}-${{ matrix.bagian }}", path: out, if-no-files-found: ignore, retention-days: 7 }

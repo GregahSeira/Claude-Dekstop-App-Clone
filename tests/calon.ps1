@@ -102,10 +102,10 @@ static class Claude2
     // Berjalan selama Claude 2 terbuka, dan berhenti sendiri semenit setelah Claude 2 ditutup.
     static int Jaga()
     {
-        bool pertama;
-        using (var kunci = new Mutex(true, "Claude2.Jaga", out pertama))
+        using (var kunci = new Mutex(false, "Claude2.Jaga"))
         {
-            if (!pertama) return 0;
+            // Cukup satu penjaga. Ditunggu sebentar, karena penjaga yang lama bisa saja sedang mau berhenti.
+            try { if (!kunci.WaitOne(20000)) return 0; } catch (AbandonedMutexException) { }
             Kait kait = delegate(IntPtr k, int kejadian, IntPtr h, int o, int c, int t, int w) { Lihat(h); };
             SetWinEventHook(3, 3, IntPtr.Zero, kait, 0, 0, 0);   // tiap jendela lain maju ke depan
             Lihat(GetForegroundWindow());
@@ -372,6 +372,16 @@ function Stop-Helper {
     Get-Process claude2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe } | ForEach-Object { $_.Kill(); [void]$_.WaitForExit(5000) }
 }
 
+function Remove-Helper {
+    Stop-Helper
+    Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Claude 2.lnk'), $Exe -ErrorAction SilentlyContinue
+    $reg = 'HKCU:\Software'
+    $cmd = (Get-ItemProperty "$reg\Classes\claude\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
+    if ($cmd -and $cmd.Contains($Exe)) { Remove-Item "$reg\Classes\claude\shell" -Recurse }
+    Remove-Item "$reg\Classes\Claude2.Tautan", "$reg\Claude2" -Recurse -ErrorAction SilentlyContinue
+    Remove-ItemProperty "$reg\RegisteredApplications" 'Claude 2' -ErrorAction SilentlyContinue
+}
+
 function Install-Shortcut([string]$Number, [string]$Target, [string]$Arguments) {
     $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$Desktop\Claude $Number.lnk")
     $lnk.TargetPath = $Target
@@ -395,13 +405,13 @@ switch ($Action) {
         Stop-Helper
         foreach ($n in 1, 2) { try { Write-Icon $n } catch { Write-Output "Catatan: ikon khusus gagal dibuat, pakai ikon bawaan. $_" } }
 
-        # Kalau Claude 2 dibuka duluan, ikon Claude di taskbar memunculkan Claude 2. Claude 1 selalu membuka akun utama.
         foreach ($n in 1, 2) { Install-Shortcut $n $Exe $n }
         $status = -1
         try { Build-Helper; $status = Invoke-Helper 'daftar' 30 } catch { Write-Output "  $_" }
-        if ($status -notin 0, 2) {
-            # Misalnya diblokir Smart App Control. Dua akun tetap jalan, tapi taskbar dan tautan login tidak terpisah.
-            Write-Output 'Catatan: Windows memblokir program bantu. Claude 2 tetap bisa dipakai, tapi ikonnya di taskbar masih digabung.'
+        if ($status -lt 0) {
+            # Misalnya diblokir Smart App Control. Dua akun tetap jalan lewat cmd, seperti versi pertama.
+            Write-Output 'Catatan: program bantu tidak bisa jalan di sini. Claude 2 tetap bisa dipakai, tapi ikonnya di taskbar digabung dan login lewat browser lari ke Claude biasa.'
+            Remove-Helper
             # %...% dibiarkan apa adanya: cmd yang mengisinya saat shortcut diklik.
             $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
             $start = 'start "" "' + $claude + '"'
@@ -410,15 +420,16 @@ switch ($Action) {
             Install-Shortcut 2 $cmd ('/d /s /c "' + $set + $start + ' "--user-data-dir=%USERPROFILE%\Claude2\claude2-data""')
         }
         foreach ($n in 1, 2) { Write-Output "OK: $Desktop\Claude $n.lnk" }
+        # Kalau Claude 2 sedang terbuka, tombol taskbar-nya langsung terpisah.
+        if ($status -in 0, 2) { Start-Process $Exe 'jaga' }
         if ($status -eq 2) {
             Write-Output ''
             Write-Output 'Satu langkah lagi, supaya login lewat browser kembali ke Claude yang benar.'
             Write-Output 'Di jendela Windows yang muncul, klik "Claude 1 atau 2", lalu klik Always (Selalu) atau OK.'
-            $status = Invoke-Helper 'pilih' 150
-            if ($status -eq 0) { Write-Output 'OK: tautan login masuk ke Claude yang terakhir dipakai.' }
-            else { Write-Output 'Belum dipilih. Tidak apa-apa, Windows bertanya lagi saat kamu membuka tautan login.' }
+            $status = [Math]::Abs((Invoke-Helper 'pilih' 150))
         }
-        if ($status -in 0, 2) { Start-Process $Exe 'jaga' }
+        if ($status -eq 0) { Write-Output 'OK: tautan login masuk ke Claude yang terakhir dipakai.' }
+        elseif ($status -gt 0) { Write-Output 'Catatan: tautan login belum diarahkan. Kalau nanti Windows bertanya, pilih "Claude 1 atau 2", lalu Always (Selalu).' }
     }
     'Doctor' {
         $pkg = Get-AppxPackage -Name Claude
@@ -438,13 +449,8 @@ switch ($Action) {
         Write-Output "Tautan login: $(if ($status -eq 0) { 'ke Claude yang terakhir dipakai' } else { 'ke Claude biasa' })"
     }
     'Uninstall' {
-        Stop-Helper
-        $lnk = "$Desktop\Claude [12].lnk", (Join-Path ([Environment]::GetFolderPath('Programs')) 'Claude 2.lnk')
-        Remove-Item ($lnk + "$HomeDir\claude[12].ico" + $Exe) -ErrorAction SilentlyContinue
-        $reg = 'HKCU:\Software'
-        if ((Get-ItemProperty "$reg\Classes\claude\shell\open\command" -ErrorAction SilentlyContinue).'(default)' -like "*$Exe*") { Remove-Item "$reg\Classes\claude\shell" -Recurse }
-        Remove-Item "$reg\Classes\Claude2.Tautan", "$reg\Claude2" -Recurse -ErrorAction SilentlyContinue
-        Remove-ItemProperty "$reg\RegisteredApplications" 'Claude 2' -ErrorAction SilentlyContinue
+        Remove-Helper
+        Remove-Item "$Desktop\Claude [12].lnk", "$HomeDir\claude[12].ico" -ErrorAction SilentlyContinue
         Write-Output 'OK: launcher dihapus. Data akun kedua masih ada di:'
         Write-Output "  $DataDir"
         Write-Output "  $CodeDir"
