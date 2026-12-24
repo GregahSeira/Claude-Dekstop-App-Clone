@@ -1,0 +1,20 @@
+name: Coba update macOS
+on:
+  push:
+    paths: ['tests/coba-update-mac.sh', '.github/workflows/coba-update.yml']
+permissions:
+  contents: read
+jobs:
+  coba:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xcode-27, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash tests/coba-update-mac.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "update-${{ matrix.os }}", path: out, if-no-files-found: ignore, retention-days: 3 }
