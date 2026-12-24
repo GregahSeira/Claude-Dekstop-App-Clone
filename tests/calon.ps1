@@ -45,6 +45,9 @@ struct Kunci { public Guid Grup; public int Nomor; }
 [StructLayout(LayoutKind.Explicit, Size = 24)]
 struct Nilai { [FieldOffset(0)] public short Jenis; [FieldOffset(8)] public IntPtr Teks; }
 
+struct Titik { public int X, Y; }
+struct Kotak { public int Kiri, Atas, Kanan, Bawah; }
+
 [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IPropertyStore
 {
@@ -86,54 +89,81 @@ static class Claude2
     {
         string isi = akun == 2 ? "\"--user-data-dir=" + Data + "\"" : "";
         if (tautan != null) isi += " \"" + tautan + "\"";   // harus paling belakang
-        if (akun == 2 && !Bersama) Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\.claude-2"));
+        string setelan = Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\.claude-2");
+        if (akun == 2 && !Bersama) Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", setelan);
+        // Browser yang dibuka dari Claude 2 mewarisi setelan itu, dan tautan dari sana bisa menurunkannya ke akun utama.
+        else if (Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") == setelan) Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", null);
         // Perintah resmi paket Claude, lalu instalan .exe lama.
         foreach (string exe in new[] { @"%LOCALAPPDATA%\Microsoft\WindowsApps\claude-desktop.exe", @"%LOCALAPPDATA%\AnthropicClaude\claude.exe" })
         {
             try { Process.Start(new ProcessStartInfo(Environment.ExpandEnvironmentVariables(exe), isi) { UseShellExecute = false }); return 0; }
             catch (Win32Exception) { }
         }
-        MessageBox.Show("App Claude tidak ditemukan. Pasang dulu dari https://claude.com/download", "Claude " + akun);
+        MessageBox.Show("App Claude belum bisa dibuka. Kalau baru di-update, tunggu sebentar lalu coba lagi. Kalau belum ada, pasang dari https://claude.com/download", "Claude " + akun);
         return 1;
     }
 
     // ---- Jendela ----
 
+    const string Catatan = @"HKEY_CURRENT_USER\Software\Claude2";
     static readonly HashSet<IntPtr> sudah = new HashSet<IntPtr>();
-    static int akhir;
+    static IntPtr depan;                 // jendela yang sedang di depan, milik app apa pun
+    static int akunDepan, lama, akhir;   // akunnya, sudah berapa detik di depan, dan akun yang terakhir dicatat
 
     // Berjalan selama Claude 2 terbuka, dan berhenti sendiri semenit setelah Claude 2 ditutup.
     static int Jaga()
     {
-        using (var kunci = new Mutex(false, "Claude2.Jaga"))
+        Mutex kunci;
+        try { kunci = new Mutex(false, "Claude2.Jaga"); }
+        catch (UnauthorizedAccessException) { return 0; }   // sudah ada penjaga yang dijalankan sebagai admin
+        // Cukup satu penjaga. Kalau sudah ada, tunggu sampai jendela Claude 2 muncul, karena sebelum itu
+        // penjaga yang lama masih bisa berhenti.
+        try { for (int i = 0; !kunci.WaitOne(1000); i++) if (i > 70 || Jendela().ContainsValue(2)) return 0; }
+        catch (AbandonedMutexException) { }
+        Kait kait = delegate(IntPtr k, int kejadian, IntPtr h, int o, int c, int t, int w) { Maju(h); };
+        SetWinEventHook(3, 3, IntPtr.Zero, kait, 0, 0, 0);   // tiap jendela lain maju ke depan
+        Maju(GetForegroundWindow());
+        int kosong = 0;
+        var detik = new System.Windows.Forms.Timer { Interval = 1000 };
+        detik.Tick += delegate
         {
-            // Cukup satu penjaga. Ditunggu sebentar, karena penjaga yang lama bisa saja sedang mau berhenti.
-            try { if (!kunci.WaitOne(20000)) return 0; } catch (AbandonedMutexException) { }
-            Kait kait = delegate(IntPtr k, int kejadian, IntPtr h, int o, int c, int t, int w) { Lihat(h); };
-            SetWinEventHook(3, 3, IntPtr.Zero, kait, 0, 0, 0);   // tiap jendela lain maju ke depan
-            Lihat(GetForegroundWindow());
-            int kosong = 0;
-            var detik = new System.Windows.Forms.Timer { Interval = 1000 };
-            detik.Tick += delegate
-            {
-                kosong++;
-                foreach (var j in Jendela()) if (j.Value == 2) { kosong = 0; Tandai(j.Key); }
-                if (kosong > 60) Application.Exit();
-            };
-            detik.Start();
-            Application.Run();
-            GC.KeepAlive(kait);
-        }
+            kosong++;
+            foreach (var j in Jendela()) if (j.Value == 2) { kosong = 0; Tandai(j.Key); }
+            if (kosong > 60) Application.Exit();
+            IntPtr f = GetForegroundWindow();
+            if (f != IntPtr.Zero) Maju(f);
+            if (++lama == 6) Catat();
+        };
+        detik.Start();
+        Application.Run();
+        GC.KeepAlive(kait);
+        GC.KeepAlive(kunci);
         return 0;
     }
 
-    static void Lihat(IntPtr h)
+    // Kalau jendela Claude diminimalkan atau ditutup, Windows sendiri yang memajukan jendela di belakangnya.
+    // Itu belum tentu pilihan pemakai, jadi baru dicatat kalau jendela itu diklik atau 5 detik di depan.
+    static void Maju(IntPtr h)
     {
-        int akun = Akun(h);
-        if (akun == 2) Tandai(h);
-        if (akun == 0 || akun == akhir) return;
-        akhir = akun;
-        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Claude2", "Akhir", akun);
+        if (h == depan) return;
+        bool hilang = IsIconic(depan) || !IsWindowVisible(depan), sendiri = akunDepan != 0 && hilang;
+        if (!hilang && KursorDi(depan)) Catat();
+        depan = h; akunDepan = Akun(h); lama = 0;
+        if (akunDepan == 2) Tandai(h);
+        if (!sendiri) Catat();
+    }
+
+    static bool KursorDi(IntPtr h)
+    {
+        Titik t; Kotak k;
+        return GetCursorPos(out t) && GetWindowRect(h, out k) && t.X >= k.Kiri && t.X < k.Kanan && t.Y >= k.Atas && t.Y < k.Bawah;
+    }
+
+    static void Catat()
+    {
+        if (akunDepan == 0 || akunDepan == akhir) return;
+        akhir = akunDepan;
+        Registry.SetValue(Catatan, "Akhir", akhir);
     }
 
     static void Tandai(IntPtr h)
@@ -208,9 +238,10 @@ static class Claude2
             foreach (byte x in Encoding.UTF8.GetBytes(m.Value)) s.Append('%').Append(x.ToString("X2"));
             return s.ToString();
         });
+        // Kalau dua-duanya terbuka, ke yang terakhir dipakai. Kalau dua-duanya tertutup, ke akun utama.
         var jalan = Jendela();
         bool satu = jalan.ContainsValue(1), dua = jalan.ContainsValue(2);
-        if (satu && dua) dua = 2.Equals(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Claude2", "Akhir", 2));
+        if (satu && dua) dua = 2.Equals(Registry.GetValue(Catatan, "Akhir", 2));
         return Buka(dua ? 2 : 1, tautan);
     }
 
@@ -266,12 +297,13 @@ static class Claude2
         return s.ToString();
     }
 
-    static int Terpilih() { return Pembuka() == ProgId ? 0 : 2; }
+    // 0 = program ini, 2 = app lain, 3 = belum ada yang dipilih, jadi Windows akan bertanya.
+    static int Terpilih() { string p = Pembuka(); return p == ProgId ? 0 : p == "Undecided" ? 3 : 2; }
 
     // Windows tidak mengizinkan program menunjuk dirinya sendiri, jadi pemakai yang memilih.
     static int Pilih()
     {
-        if (Pembuka() != "Undecided")
+        if (Terpilih() != 3)
         {
             // Dulu pernah memilih app lain untuk tautan ini. Pilihan itu dihapus, supaya Windows bertanya lagi.
             try
@@ -282,13 +314,13 @@ static class Claude2
             catch (Exception) { }
             SHChangeNotify(0x08000000, 0x1000, IntPtr.Zero, IntPtr.Zero);
         }
-        bool ditanya = Pembuka() == "Undecided";
+        bool ditanya = Terpilih() == 3;
         Process.Start(ditanya ? TautanUji : "ms-settings:defaultapps?registeredAppUser=Claude%202");
         for (int i = 0; i < 240 && Terpilih() != 0; i++)
         {
             Thread.Sleep(500);
             // Sudah memilih app lain, atau jendelanya ditutup tanpa memilih.
-            if (ditanya && (Pembuka() != "Undecided" || i > 10 && Process.GetProcessesByName("OpenWith").Length == 0)) break;
+            if (ditanya && (Terpilih() != 3 || i > 10 && Process.GetProcessesByName("OpenWith").Length == 0)) break;
         }
         return Terpilih();
     }
@@ -301,6 +333,9 @@ static class Claude2
     [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(int awal, int akhir, IntPtr modul, Kait kait, int pid, int utas, int opsi);
     [DllImport("user32.dll")] static extern bool EnumWindows(Tiap tiap, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Titik t);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Kotak k);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
@@ -388,12 +423,18 @@ function Invoke-Helper([string]$Mode, [int]$Seconds) {
 }
 
 function Stop-Helper {
-    Get-Process claude2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe } | ForEach-Object { $_.Kill(); [void]$_.WaitForExit(5000) }
+    foreach ($p in @(Get-Process claude2 -ErrorAction SilentlyContinue)) {
+        # Path kosong kalau program bantunya dijalankan sebagai admin, atau skrip ini jalan di PowerShell (x86).
+        try { if (-not $p.Path -or $p.Path -eq $Exe) { $p.Kill(); [void]$p.WaitForExit(5000) } } catch { }
+    }
+    # Yang tidak bisa dihentikan tetap bisa diganti namanya, jadi versi barunya bisa ditulis.
+    Remove-Item "$Exe.old" -ErrorAction SilentlyContinue
+    if (Test-Path $Exe) { Move-Item $Exe "$Exe.old" -Force -ErrorAction SilentlyContinue }
 }
 
 function Remove-Helper {
     Stop-Helper
-    Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Claude 2.lnk'), $Exe -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Claude 2.lnk'), $Exe, "$Exe.old" -ErrorAction SilentlyContinue
     $reg = 'HKCU:\Software'
     $cmd = (Get-ItemProperty "$reg\Classes\claude\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
     if ($cmd -and $cmd.Contains($Exe)) { Remove-Item "$reg\Classes\claude\shell" -Recurse }
@@ -402,13 +443,17 @@ function Remove-Helper {
 }
 
 function Install-Shortcut([string]$Number, [string]$Target, [string]$Arguments) {
-    $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$Desktop\Claude $Number.lnk")
+    # WScript.Shell tidak bisa menyimpan ke folder bernama huruf asing, jadi disimpan di ProgramData dulu.
+    $tmp = "$env:ProgramData\claude2-$PID.lnk"
+    $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($tmp)
     $lnk.TargetPath = $Target
     $lnk.Arguments = $Arguments
     $lnk.WorkingDirectory = '%USERPROFILE%'
-    $lnk.WindowStyle = 7
+    $lnk.WindowStyle = $(if ($Target -like '*cmd.exe') { 7 } else { 1 })
     if (Test-Path "$HomeDir\claude$Number.ico") { $lnk.IconLocation = "%USERPROFILE%\Claude2\claude$Number.ico,0" }
     $lnk.Save()
+    Copy-Item $tmp "$Desktop\Claude $Number.lnk" -Force
+    Remove-Item $tmp
 }
 
 switch ($Action) {
@@ -424,7 +469,7 @@ switch ($Action) {
         Stop-Helper
         foreach ($n in 1, 2) { try { Write-Icon $n } catch { Write-Output "Catatan: ikon khusus gagal dibuat, pakai ikon bawaan. $_" } }
 
-        foreach ($n in 1, 2) { Install-Shortcut $n $Exe $n }
+        foreach ($n in 1, 2) { Install-Shortcut $n '%USERPROFILE%\Claude2\claude2.exe' $n }
         $status = -1
         try { Build-Helper; $status = Invoke-Helper 'daftar' 30 } catch { Write-Output "  $_" }
         if ($status -lt 0) {
@@ -440,14 +485,15 @@ switch ($Action) {
         }
         foreach ($n in 1, 2) { Write-Output "OK: $Desktop\Claude $n.lnk" }
         # Kalau Claude 2 sedang terbuka, tombol taskbar-nya langsung terpisah.
-        if ($status -in 0, 2) { Start-Process $Exe 'jaga' }
-        if ($status -eq 2) {
+        if ($status -in 0, 2, 3) { Start-Process $Exe 'jaga' }
+        if ($status -in 2, 3) {
             Write-Output ''
             Write-Output 'Satu langkah lagi, supaya login lewat browser kembali ke Claude yang benar.'
             Write-Output 'Di jendela Windows yang muncul, klik "Claude 1 atau 2", lalu klik Always (Selalu) atau OK.'
             $status = [Math]::Abs((Invoke-Helper 'pilih' 150))
         }
         if ($status -eq 0) { Write-Output 'OK: tautan login masuk ke Claude yang terakhir dipakai.' }
+        elseif ($status -eq 3) { Write-Output 'Catatan: belum ada yang dipilih. Nanti Windows bertanya lagi saat ada tautan login: pilih "Claude 1 atau 2", lalu Always (Selalu).' }
         elseif ($status -eq 4) { Write-Output 'Catatan: buka Claude 2 dari Desktop. Kalau nanti Windows bertanya aplikasi untuk tautan login, pilih "Claude 1 atau 2", lalu Always (Selalu).' }
         elseif ($status -gt 0) { Write-Output 'Catatan: login lewat browser masih lari ke Claude biasa. Jalankan perintah ini sekali lagi, lalu pilih "Claude 1 atau 2" dan Always (Selalu).' }
     }
@@ -466,7 +512,7 @@ switch ($Action) {
         Write-Output "Folder data: $(if (Test-Path -LiteralPath $DataDir) { 'ada' } else { 'belum ada' })"
         Write-Output "Proses Claude 2: $($main.Count)"
         Write-Output "Program bantu: $(if ($status -eq -1) { 'tidak jalan' } else { "bisa jalan, $(@(Get-Process claude2 -ErrorAction SilentlyContinue).Count) aktif" })"
-        Write-Output "Tautan login: $(if ($status -eq 0) { 'ke Claude yang terakhir dipakai' } else { 'ke Claude biasa' })"
+        Write-Output "Tautan login: $(if ($status -eq 0) { 'ke Claude yang terakhir dipakai' } elseif ($status -eq 3) { 'belum dipilih' } else { 'ke Claude biasa' })"
     }
     'Uninstall' {
         Remove-Helper

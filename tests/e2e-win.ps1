@@ -78,17 +78,10 @@ function OpenMain { if ($Lama) { Start-Process $ExeLama } else { Start-Process '
 function OpenOne { explorer.exe $Lnk1 }   # sama seperti dibuka dari Explorer
 function OpenTwo { explorer.exe $Lnk }
 function Terpasang { (Test-Path $Lnk1) -and (Test-Path $Lnk) }
-function KlikDuaKali {
-    # Klik ganda sungguhan pada ikon di desktop.
-    (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-    # Jendela dan tombol taskbar-nya juga bernama "Claude 2". Ikon desktop itu yang kecil, di sisi kiri layar, di atas taskbar.
-    $nama = New-Object Windows.Automation.PropertyCondition ($AE::NameProperty), 'Claude 2'
-    $semua = @($AE::RootElement.FindAll('Descendants', $nama) | ForEach-Object { $_.Current })
-    $semua | ForEach-Object { "  bernama Claude 2: $($_.ControlType.ProgrammaticName) $($_.ClassName) $($_.BoundingRectangle)" }
-    $batas = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom
-    $r = @($semua | ForEach-Object { $_.BoundingRectangle } | Where-Object { $_.Width -gt 0 -and $_.Width -lt 200 -and $_.X -ge 0 -and $_.X -lt 300 -and $_.Bottom -le $batas })[0]
-    $x = $r.X + $r.Width / 2; $y = $r.Y + $r.Height / 2; "  klik ganda di $x,$y"
-    [W]::Click($x, $y); [W]::Click($x, $y)
+function BukaIkonDesktop {
+    # Seperti pemakai di desktop: pilih ikonnya dengan mengetik namanya, lalu Enter. Explorer membukanya sama seperti klik ganda.
+    (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2; [W]::Click(700, 690); Start-Sleep 1
+    [Windows.Forms.SendKeys]::SendWait('Claude 2'); Start-Sleep 1; Shot '2-ikon-dipilih'; [Windows.Forms.SendKeys]::SendWait('~')
 }
 $AE = [Windows.Automation.AutomationElement]
 function Isi($e) { @($e.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) }
@@ -125,6 +118,8 @@ function Script2 { powershell -NoProfile -ExecutionPolicy Bypass -File @args }
 Title 'siapkan'; (Get-CimInstance Win32_OperatingSystem).Caption; [Environment]::OSVersion.VersionString
 # Mesin uji Windows 11 masih menampilkan layar setup awal yang menutup desktop.
 Get-Process WWAHost, UserOOBEBroker, msoobe -ErrorAction SilentlyContinue | ForEach-Object { "  tutup $($_.Name)"; Stop-Process $_ -Force }
+# Di sana WSL juga belum terpasang, dan app Claude memicu jendela tawaran pasang WSL yang merebut layar depan. wsl.exe diganti program kosong.
+reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe" /v Debugger /d "$env:SystemRoot\System32\systray.exe" /f | Out-Null
 Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 8 }
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; [W]::Click(900, 300); Start-Sleep 1; Depan; Shot '0-awal'
 if ($Lama) {
@@ -193,8 +188,8 @@ OpenMain; Check 'ikon Claude biasa memunculkan akun utama' { [W]::Front() -eq $U
 OpenTwo; OpenTwo; Start-Sleep 1; OpenTwo; OpenOne; OpenOne; Start-Sleep 8; Show
 Check 'klik berulang tetap satu proses per akun' { (Utama).Count -eq 1 -and (Kedua).Count -eq 1 } 15
 
-Title 'klik ganda di desktop'
-KlikDuaKali; Check 'klik ganda memunculkan Claude 2' { [W]::Front() -eq $K } 10; Depan; Shot '2-klik-ganda'
+Title 'ikon di desktop'
+BukaIkonDesktop; Check 'ikon di desktop memunculkan Claude 2' { [W]::Front() -eq $K } 10; Depan; Shot '2-ikon-dibuka'
 Check 'masih satu proses' { (Kedua).Count -eq 1 } 15
 
 foreach ($akun in 'Utama', 'Kedua') {
@@ -209,12 +204,23 @@ OpenTwo; Start-Sleep 4; [W]::Click(512, 591); Start-Sleep 6; Shot '3-login'
 
 Title 'program bantu berhenti sendiri'
 CloseAll; Check 'program bantu berhenti setelah Claude 2 ditutup' { -not (Get-Process claude2 -ErrorAction SilentlyContinue) } 100
+# Tiruan penjaga yang dijalankan sebagai admin: kuncinya ada, tapi tidak boleh dibuka.
+$baru = $false; $kunci = New-Object Threading.Mutex $false, 'Claude2.Jaga', ([ref]$baru), (New-Object Security.AccessControl.MutexSecurity)
+Check 'program bantu tidak macet kalau sudah ada penjaga milik admin' { $baru -and (Start-Process $Exe jaga -PassThru -Wait).ExitCode -eq 0 }; $kunci.Dispose()
 }
 
 if ($Bagian -ne 'akun') {
 Title 'tautan dari browser'
 OpenTwo; Start-Sleep 4; Tautan; Check 'tautan masuk ke Claude 2 kalau itu yang terakhir dipakai' { [W]::Front() -eq $K } 15; Depan
 OpenOne; Start-Sleep 4; Tautan; Check 'tautan masuk ke akun utama kalau itu yang terakhir dipakai' { [W]::Front() -eq $U } 15; Depan
+# Saat satu jendela Claude diminimalkan, Windows memajukan yang satunya. Itu baru dihitung dipakai kalau diklik atau dibiarkan di depan.
+OpenTwo; Start-Sleep 4; [W]::Minimize($K); Start-Sleep 1; $naik = [W]::Front() -eq $U; Tautan
+Check 'Claude 2 diminimalkan, akun utama muncul sendiri: tautan tetap ke Claude 2' { $naik -and [W]::Front() -eq $K } 15; Depan
+OpenOne; Start-Sleep 4; [W]::Minimize($U); Start-Sleep 1; $naik = [W]::Front() -eq $K; [W]::Click(512, 200); Start-Process charmap; Start-Sleep 2; Depan; Tautan
+Check 'Claude 2 muncul sendiri lalu diklik: tautan ke Claude 2' { $naik -and [W]::Front() -eq $K } 15; Depan; Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process
+OpenOne; Start-Sleep 4; [W]::Minimize($U); Start-Sleep 8; $naik = [W]::Front() -eq $K; Tautan
+Check 'Claude 2 muncul sendiri lalu dibiarkan di depan: tautan ke Claude 2' { $naik -and [W]::Front() -eq $K } 15; Depan
+OpenOne; Start-Sleep 4
 # Tanda kutip di tautan tidak boleh berubah jadi perintah tambahan untuk Claude.
 foreach ($isi in '"claude://claude.ai/new?a" --user-data-dir=C:\jahat "b"', '"claude://claude.ai/new?a\" --user-data-dir=C:\jahat \"b"') { [void][Diagnostics.Process]::Start($Exe, $isi); Start-Sleep 4 }
 Check 'tautan jahat tidak bisa menambah perintah' { -not (Test-Path C:\jahat) -and -not (Procs | Where-Object { $_.CommandLine -match 'dir=C:\\jahat' }) }; Show
@@ -229,12 +235,18 @@ Check 'tombol taskbar tetap terpisah' { Terpisah } 15; Taskbar
 Check 'dua app jalan setelah restart' { (Kedua).Count -eq 1 -and (Utama).Count -eq 1 } 15
 Check 'data tiap akun tetap sama' { $ID1 -and $ID2 -and (Get-Content "$DataUtama\ant-did") -eq $ID1 -and (Get-Content "$Data\ant-did") -eq $ID2 }
 
+Title 'tautan saat dua-duanya tertutup'
+# Browser yang dibuka dari Claude 2 membawa CLAUDE_CONFIG_DIR akun kedua. Akun utama tidak boleh ikut memakainya.
+CloseAll; $env:CLAUDE_CONFIG_DIR = "$env:USERPROFILE\.claude-2"; Tautan; $env:CLAUDE_CONFIG_DIR = $null
+Check 'tautan membuka akun utama' { (Utama).Count -eq 1 -and (Kedua).Count -eq 0 } 40; Start-Sleep 2
+Check 'setelan akun kedua tidak terbawa ke akun utama' { $e = [W]::Env((Utama)[0]); ($e -notcontains 'OPENFAIL') -and -not ($e -match '^CLAUDE_CONFIG_DIR=') }
+
 Title 'berbagi setelan Claude Code'
 CloseAll; Script2 $Skrip -ShareCode; OpenTwo; Check 'Claude 2 jalan (berbagi)' { (Kedua).Count -eq 1 } 30; Start-Sleep 2
 Check 'CLAUDE_CONFIG_DIR tidak dipasang' { $e = [W]::Env((Kedua)[0]); ($e -notcontains 'OPENFAIL') -and -not ($e -match '^CLAUDE_CONFIG_DIR=') }
 
 Title 'nama user berisi spasi dan tanda baca'
-$asli = $env:USERPROFILE; $aneh = "C:\Budi & Ani's (100% ^ok!)"
+$asli = $env:USERPROFILE; $aneh = "C:\Budi & Ani's (100% ^ok!) $([char]0x141)$([char]0x6F22)"   # dua huruf terakhir tidak ada di huruf bawaan Windows Barat
 New-Item -ItemType Directory -Force "$aneh\AppData\Roaming\Microsoft\Windows\Start Menu\Programs", "$aneh\AppData\Local", "$aneh\Desktop" | Out-Null   # tanpa AppData, app Claude sendiri gagal jalan
 CloseAll; $env:USERPROFILE = $aneh; Script2 $Skrip; Start-Process "$aneh\Claude2\claude2.exe" 2; $env:USERPROFILE = $asli
 Check 'dua ikon ada di Desktop itu' { @(Get-ChildItem -LiteralPath "$aneh\Desktop" -Filter 'Claude ?.lnk').Count -eq 2 }
