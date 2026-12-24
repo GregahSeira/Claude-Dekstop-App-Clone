@@ -8,7 +8,7 @@
 #   CLAUDE2_SHARE_CODE=1             pakai setelan Claude Code yang sama dengan akun utama
 set -euo pipefail
 
-SRC="${CLAUDE2_SRC:-/Applications/Claude.app}"
+SRC="${CLAUDE2_SRC:-/Applications/Claude.app}"; SRC="${SRC%/}"
 DATA="$HOME/Library/Application Support/Claude-2"
 CODE="$HOME/.claude-2"
 DIR="$HOME/Applications"
@@ -22,14 +22,14 @@ check_owner() {
 # Skrip yang jalan tiap launcher diklik. Perlu dicek dulu apakah akun itu sudah terbuka, karena:
 # - macOS tidak mencegah dua proses memakai folder data yang sama;
 # - ikon Claude biasa memunculkan akun mana saja yang lebih dulu dibuka.
-# Kalau sudah terbuka, skrip mencetak PID-nya.
+# Kalau sudah terbuka, skrip mencetak PID-nya. ps tanpa -a, supaya Claude milik pengguna Mac lain tidak ikut terhitung.
 write_launch_script() { # $1 = file, $2 = folder data (kosong = akun utama), $3 = folder Claude Code
   {
     echo '#!/bin/bash'
     printf 'SRC=%q\nDATA=%q\nCODE=%q\n' "$SRC" "$2" "$3"
     cat <<'EOF'
 running() {
-  /bin/ps -axww -o pid=,command= | /usr/bin/awk -v bin="$SRC/Contents/MacOS/Claude " -v data="$DATA" '
+  /bin/ps -xww -o pid=,command= | /usr/bin/awk -v bin="$SRC/Contents/MacOS/Claude " -v data="$DATA" '
     { pid = $1; sub(/^ *[0-9]+ +/, ""); cmd = $0 " " }
     index(cmd, bin) != 1 { next }
     data == "" && !index(cmd, " --user-data-dir=") { print pid }

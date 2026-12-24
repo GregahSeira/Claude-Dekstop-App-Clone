@@ -18,7 +18,7 @@ berhenti_kalau_gagal() { [ "$bad" = 0 ] || { shot gagal; hasil; exit 1; }; }   #
 check() { local name=$1; shift; if "$@"; then echo "LULUS  $name"; ok=$((ok + 1)); else echo "GAGAL  $name"; bad=$((bad + 1)); fi; }
 wait_for() { local n=$1; shift; while [ "$n" -gt 0 ]; do "$@" && return 0; sleep 1; n=$((n - 1)); done; return 1; }
 shot() { screencapture -x "$OUT/$1.png"; }
-procs() { ps -axww -o pid=,command= | awk -v bin="$BIN " '{ p = $1; sub(/^ *[0-9]+ +/, "") } index($0 " ", bin) == 1 { print p "\t" $0 }'; }
+procs() { ps -xww -o pid=,command= | awk -v bin="$BIN " '{ p = $1; sub(/^ *[0-9]+ +/, "") } index($0 " ", bin) == 1 { print p "\t" $0 }'; }
 utama() { procs | grep -v -- --user-data-dir | cut -f1; }
 kedua() { procs | grep -- "--user-data-dir=$SUP/Claude-2" | cut -f1; }
 n_utama() { [ "$(utama | grep -c .)" = "$1" ]; }
@@ -98,6 +98,9 @@ open "claude://claude.ai/new"; check "masuk ke akun yang dibuka duluan" wait_for
 
 h "tutup total, lalu Claude 2 dibuka duluan dengan klik cepat"
 tutup_semua; check "semua tertutup" kosong
+sudo -u nobody bash -c 'exec -a "$1" sleep 60' _ "$BIN" 2>/dev/null &
+check "pengguna Mac lain membuka Claude" wait_for 10 bash -c 'ps -axww -o user=,command= | grep -q "^nobody *$1 60"' _ "$BIN"
+check "Claude 1 tidak salah menghitungnya" bash -c '[ -z "$(bash "$1/Contents/Resources/launch.sh" running)" ]' _ "$APP1"
 buka_kedua; buka_kedua; buka_kedua; check "Claude 2 jalan" wait_for 30 n_kedua 1; sleep 8
 check "klik cepat tetap satu proses" n_kedua 1
 buka_biasa; sleep 6; echo "catatan: ikon Claude biasa membuka akun utama? $(utama | grep -c .) (0 = malah memunculkan Claude 2)"
