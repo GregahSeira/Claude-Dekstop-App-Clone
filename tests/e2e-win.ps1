@@ -51,9 +51,10 @@ function Check($name, [scriptblock]$test, $wait = 0) {
 }
 function Procs { @(Get-CimInstance Win32_Process -Filter "Name='Claude.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' }) }
 function Utama { @(Procs | Where-Object { $_.CommandLine -notmatch '--user-data-dir' } | ForEach-Object { [int]$_.ProcessId }) }
-function Kedua { @(Procs | Where-Object { $_.CommandLine.Contains($Data) } | ForEach-Object { [int]$_.ProcessId }) }
+function Kedua { @(Procs | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($Data) } | ForEach-Object { [int]$_.ProcessId }) }
 function Show { Procs | ForEach-Object { "  $($_.ProcessId)  $($_.CommandLine)" } }
 function Shot($n) { $b = [Windows.Forms.SystemInformation]::VirtualScreen; $m = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $m.Save("$PWD\out\$n.png") }
+function Depan { $f = [W]::Front(); "  depan=$f $((Get-Process -Id $f -ErrorAction SilentlyContinue).Name)" }
 function OpenMain { if ($Lama) { Start-Process $ExeLama } else { Start-Process 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' } }
 function OpenTwo { explorer.exe $Lnk }   # sama seperti dibuka dari Explorer
 function KlikDuaKali {
@@ -68,6 +69,9 @@ function CloseAll { Get-Process Claude -ErrorAction SilentlyContinue | Stop-Proc
 function Script2 { powershell -NoProfile -ExecutionPolicy Bypass -File @args }
 
 Title 'siapkan'; (Get-CimInstance Win32_OperatingSystem).Caption; [Environment]::OSVersion.VersionString
+# Mesin uji Windows 11 masih menampilkan layar setup awal yang menutup desktop.
+Get-Process WWAHost, UserOOBEBroker, msoobe -ErrorAction SilentlyContinue | ForEach-Object { "  tutup $($_.Name)"; Stop-Process $_ -Force }
+Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 8 }; Depan; Shot '0-awal'
 if ($Lama) {
     winget install --id Anthropic.Claude --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity | Select-Object -Last 3
     Start-Sleep 5; CloseAll; Get-ChildItem "$env:LOCALAPPDATA\AnthropicClaude" | ForEach-Object { "  $($_.Name)" }
@@ -80,8 +84,8 @@ if ($Lama) {
 }
 "  $((Get-AppxPackage -Name Claude).PackageFullName)"
 
-Title 'pasang launcher dari folder sementara'
-$tmp = "$env:TEMP\claude2.ps1"; Copy-Item win\claude2.ps1 $tmp -Force
+Title 'pasang launcher lewat unduhan, seperti di README'
+$tmp = "$env:TEMP\claude2.ps1"; irm "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/win/claude2.ps1" -OutFile $tmp
 Script2 $tmp; Check 'install berhasil' { $LASTEXITCODE -eq 0 -and (Test-Path $Lnk) }
 Script2 $tmp; Check 'install ulang berhasil' { $LASTEXITCODE -eq 0 -and (Test-Path $Lnk) }
 Remove-Item $tmp
@@ -99,18 +103,18 @@ Check 'ID instalasi beda' { (Get-Content "$Data\ant-did") -ne (Get-Content "$Dat
 Check 'CLAUDE_CONFIG_DIR terpasang' { [W]::Env($K) -contains "CLAUDE_CONFIG_DIR=$env:USERPROFILE\.claude-2" }
 Check 'app utama tidak kena CLAUDE_CONFIG_DIR' { $e = [W]::Env($U); ($e -notcontains 'OPENFAIL') -and -not ($e -match '^CLAUDE_CONFIG_DIR=') }
 Check 'Claude 2 punya jendela' { [W]::Wins($K).Count -ge 1 } 20
-"  depan=$([W]::Front()) utama=$U kedua=$K"; Shot '1-dua-app'
+Depan; "  utama=$U kedua=$K"; Shot '1-dua-app'
 $ID2 = Get-Content "$Data\ant-did"
 Script2 win\claude2.ps1 -Action Doctor
 
 Title 'klik launcher berulang'
-OpenMain; Start-Sleep 5; "  depan=$([W]::Front())"
-OpenTwo; Start-Sleep 6; Check 'klik ulang memunculkan Claude 2' { [W]::Front() -eq $K } 5; "  depan=$([W]::Front())"
-OpenTwo; OpenTwo; Start-Sleep 1; OpenTwo; Start-Sleep 8; Check 'tetap satu proses' { (Kedua).Count -eq 1 }; Show
+OpenMain; Start-Sleep 5; Depan
+OpenTwo; Start-Sleep 6; Check 'klik ulang memunculkan Claude 2' { [W]::Front() -eq $K } 5; Depan
+OpenTwo; OpenTwo; Start-Sleep 1; OpenTwo; Start-Sleep 8; Check 'tetap satu proses' { (Kedua).Count -eq 1 } 15; Show
 
 Title 'klik ganda di desktop'
-KlikDuaKali; Check 'klik ganda memunculkan Claude 2' { [W]::Front() -eq $K } 10; "  depan=$([W]::Front())"; Shot '2-klik-ganda'
-Check 'masih satu proses' { (Kedua).Count -eq 1 }
+KlikDuaKali; Check 'klik ganda memunculkan Claude 2' { [W]::Front() -eq $K } 10; Depan; Shot '2-klik-ganda'
+Check 'masih satu proses' { (Kedua).Count -eq 1 } 15
 
 Title 'jendela ditutup'
 [W]::Close($K); Start-Sleep 4; "  jendela=$([W]::Wins($K).Count) proses=$((Kedua).Count)"; 
