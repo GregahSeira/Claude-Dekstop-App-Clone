@@ -7,7 +7,7 @@ Set-Location (Join-Path $PSScriptRoot '..')
 New-Item -ItemType Directory -Force out | Out-Null
 $script:Ok = 0; $script:Bad = 0
 $Data = "$env:USERPROFILE\Claude2\claude2-data"
-$Skrip = 'win\claude2.ps1'
+$Skrip = if (Test-Path tests\calon.ps1) { 'tests\calon.ps1' } else { 'win\claude2.ps1' }
 $Lama = $env:CLAUDE_VARIAN -eq "exe"   # instalan .exe lama, yang masih dipasang winget
 $Bagian = $env:CLAUDE_BAGIAN           # akun atau tautan, dijalankan bareng di dua mesin supaya cepat. Kosong = semuanya
 $ExeLama = "$env:LOCALAPPDATA\AnthropicClaude\claude.exe"
@@ -108,7 +108,7 @@ function Pilih($n) {
 function Pasang($n) {
     # Lewat CMD dengan perintah README. Windows bertanya app untuk tautan claude, kecuali di instalan .exe lama.
     $script:P = Start-Process "$env:TEMP\pasang.cmd" -PassThru -WindowStyle Hidden -RedirectStandardOutput out\pasang.txt; $null = $P.Handle
-    if (-not $Lama) { Pilih $n }; [void]$P.WaitForExit(90000); Get-Content out\pasang.txt
+    if (-not $Lama -and $n) { Pilih $n }; [void]$P.WaitForExit(90000); Get-Content out\pasang.txt
 }
 $script:Nomor = 0
 function Tautan { [W]::Click(5, 300); Start-Sleep 1; $script:Nomor++; Start-Process "claude://claude.ai/new?uji=$($script:Nomor)" }
@@ -140,6 +140,9 @@ curl.exe -fsSL -o lama.ps1 "https://raw.githubusercontent.com/$env:GITHUB_REPOSI
 OpenMain; Check 'app utama jalan' { (Utama).Count -eq 1 } 40; Start-Sleep 5
 OpenTwo; Check 'Claude 2 jalan' { (Kedua).Count -eq 1 -and [W]::Wins((Kedua)[0]).Count -ge 1 } 40; Start-Sleep 5; Taskbar
 Check 'tombol taskbar masih digabung' { -not (Terpisah) }
+Title 'naik ke versi kedua, yang ikonnya masih angka 2'
+Set-Content "$env:TEMP\pasang.cmd" "powershell -ExecutionPolicy Bypass -c `"irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/90676dc/win/claude2.ps1 | iex`"" -Encoding ascii
+Pasang 2; Check 'versi kedua memisahkan tombol taskbar' { Terpisah } 15; Shot '0-versi-kedua'
 }
 
 Title 'pasang launcher dengan perintah di README'
@@ -148,10 +151,11 @@ Set-Content "$env:TEMP\pasang.cmd" $cmd -Encoding ascii
 if (-not $Lama -and $Bagian -ne 'akun') {
     Pasang 1; Check 'salah pilih app: disuruh pasang sekali lagi' { [W]::Handler() -ne 'Claude2.Tautan' -and (Get-Content out\pasang.txt) -match 'sekali lagi' }; CloseAll
 }
-Pasang 2
+Pasang $(if ($Bagian -eq 'tautan') { 2 } else { 0 })   # 0 = tidak bertanya lagi, karena versi kedua sudah dipilih
 Check 'install dari CMD berhasil' { $P.ExitCode -eq 0 -and (Terpasang) }
 Check 'tautan claude diarahkan ke launcher' { [W]::Handler() -eq 'Claude2.Tautan' -and (Get-Content out\pasang.txt) -match '^OK: tautan' }
-if ($Bagian -ne 'tautan') { Check 'Claude 2 yang sedang terbuka langsung punya tombol sendiri' { Terpisah } 15; Taskbar; Shot '0-setelah-pasang'; CloseAll }
+if ($Bagian -ne 'tautan') { Check 'Claude 2 yang sedang terbuka langsung punya tombol sendiri' { Terpisah } 15; Taskbar; Start-Sleep 2; Shot '0-setelah-pasang'
+    Check 'ikon untuk shortcut lama yang di-pin ikut diperbarui' { (Get-FileHash "$Rumah\claude2.ico").Hash -eq (Get-FileHash "$Rumah\ikon2.ico").Hash }; CloseAll }
 Remove-Item $Lnk1, $Lnk, $LnkStart; Invoke-Expression $cmd
 Check 'install dari PowerShell berhasil, tanpa bertanya lagi' { $LASTEXITCODE -eq 0 -and (Terpasang) }
 if (-not $Lama -and $Bagian -ne 'tautan') {
@@ -159,11 +163,28 @@ if (-not $Lama -and $Bagian -ne 'tautan') {
     Get-Process claude2 -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
     Remove-Item $Lnk1, $Lnk, $Rumah -Recurse
     Invoke-CommandInDesktopPackage -PackageFamilyName Claude_pzs8sxrjxfjjc -AppId Claude -Command powershell.exe -Args "-ExecutionPolicy Bypass -File `"$PWD\$Skrip`""
-    Check 'install dari dalam app Claude terlihat di luar' { (Terpasang) -and (Test-Path "$env:USERPROFILE\Claude2\claude2.ico") } 30
+    Check 'install dari dalam app Claude terlihat di luar' { (Terpasang) -and (Test-Path "$env:USERPROFILE\Claude2\ikon2.ico") } 30
 }
-Check 'ikon dibuat' { @(Get-ChildItem "$env:USERPROFILE\Claude2\claude[12].ico" | Where-Object Length -gt 1000).Count -eq 2 }
+Check 'ikon dibuat' { @(Get-ChildItem "$env:USERPROFILE\Claude2\ikon[12].ico" | Where-Object Length -gt 1000).Count -eq 2 }
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk); "  $($s.TargetPath) $($s.Arguments) | $($s.IconLocation)"
 Copy-Item "$env:USERPROFILE\Claude2\*.ico" out
+$x = [IO.File]::ReadAllBytes("$env:USERPROFILE\Claude2\ikon2.ico")   # gambar pertama di berkas .ico: 256 x 256, format PNG
+$b = New-Object Drawing.Bitmap (New-Object IO.MemoryStream $x, ([BitConverter]::ToInt32($x, 18)), ([BitConverter]::ToInt32($x, 14)))
+$b.Save("$PWD\out\ikon2.png")
+$isi = @(foreach ($i in 0..31) { foreach ($j in 0..31) { $b.GetPixel($i * 8 + 4, $j * 8 + 4) } }) | Where-Object { $_.A -gt 200 }
+$biru = @($isi | Where-Object { $_.B -gt $_.R + 40 }).Count; $oranye = @($isi | Where-Object { $_.R -gt $_.B + 40 }).Count; $angka = @($isi | Where-Object { $_.R -eq 33 -and $_.G -eq 89 -and $_.B -eq 191 }).Count
+"  titik terisi=$($isi.Count) biru=$biru oranye=$oranye biru kotak angka=$angka"
+Check 'ikon Claude 2 adalah logo Claude warna biru' { $b.Width -eq 256 -and $biru -gt $isi.Count / 3 -and $biru -gt 100 -and $oranye -eq 0 -and $angka -eq 0 }
+if (-not $Lama) {
+    # Logonya diambil dari berkas app Claude. Pemakai biasa bukan admin, jadi berkas itu harus terbaca dengan hak biasa.
+    Set-Content "$env:TEMP\biasa.ps1" @"
+`$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]'Administrator')
+`$huruf = Get-ChildItem '$((Get-AppxPackage -Name Claude).InstallLocation)' -Filter claude.exe -Recurse -Depth 1 | ForEach-Object { [char][IO.File]::OpenRead(`$_.FullName).ReadByte() }
+Set-Content '$env:TEMP\biasa.txt' "admin=`$admin huruf=`$huruf"
+"@
+    runas /trustlevel:0x20000 "powershell -ExecutionPolicy Bypass -File $env:TEMP\biasa.ps1" | Out-Null
+    Check 'berkas app Claude terbaca tanpa hak admin' { "$(Get-Content "$env:TEMP\biasa.txt" -ErrorAction SilentlyContinue)" -eq 'admin=False huruf=M' } 40; "  $(Get-Content "$env:TEMP\biasa.txt" -ErrorAction SilentlyContinue)"
+}
 
 Title 'buka dua app'
 OpenMain; Check 'app utama jalan' { (Utama).Count -eq 1 } 40; Start-Sleep 8
