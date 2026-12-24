@@ -81,11 +81,13 @@ function Terpasang { (Test-Path $Lnk1) -and (Test-Path $Lnk) }
 function KlikDuaKali {
     # Klik ganda sungguhan pada ikon di desktop.
     (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-    # Jendelanya juga bernama "Claude 2", jadi yang dicari cuma isi desktop.
+    # Jendela dan tombol taskbar-nya juga bernama "Claude 2". Ikon desktop itu yang kecil, di sisi kiri layar, di atas taskbar.
     $nama = New-Object Windows.Automation.PropertyCondition ($AE::NameProperty), 'Claude 2'
-    $ikon = @(foreach ($e in $AE::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.ClassName -in 'Progman', 'WorkerW') { $e.FindAll('Descendants', $nama) } })
-    $ikon | ForEach-Object { "  ikon: $($_.Current.ControlType.ProgrammaticName) $($_.Current.BoundingRectangle)" }
-    $r = $ikon[0].Current.BoundingRectangle; $x = $r.X + $r.Width / 2; $y = $r.Y + $r.Height / 2
+    $semua = @($AE::RootElement.FindAll('Descendants', $nama) | ForEach-Object { $_.Current })
+    $semua | ForEach-Object { "  bernama Claude 2: $($_.ControlType.ProgrammaticName) $($_.ClassName) $($_.BoundingRectangle)" }
+    $batas = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom
+    $r = @($semua | ForEach-Object { $_.BoundingRectangle } | Where-Object { $_.Width -gt 0 -and $_.Width -lt 200 -and $_.X -ge 0 -and $_.X -lt 300 -and $_.Bottom -le $batas })[0]
+    $x = $r.X + $r.Width / 2; $y = $r.Y + $r.Height / 2; "  klik ganda di $x,$y"
     [W]::Click($x, $y); [W]::Click($x, $y)
 }
 $AE = [Windows.Automation.AutomationElement]
@@ -100,14 +102,20 @@ function Terpisah {
     # Taskbar model lama (Server 2022, Windows 10) tidak bisa dibaca program lain. Buktinya ada di gambar layar.
     $t = Taskbar; [Environment]::OSVersion.Version.Build -lt 22000 -or (@($t -match '^Claude - 1 ').Count -eq 1 -and @($t -match '^Claude 2 - 1 ').Count -eq 1)
 }
-function Pilih {
-    # Klik sungguhan di jendela Windows yang menanyakan app untuk tautan claude: "Claude 1 atau 2", lalu Always atau OK.
+function Pilih($n) {
+    # Klik sungguhan di jendela Windows yang menanyakan app untuk tautan claude, lalu Always atau OK.
+    # $n = urutan app di jendela itu: 1 = Claude, 2 = Claude 1 atau 2.
     # Isi jendela itu tidak bisa dibaca program lain, jadi letak tombolnya dihitung dari tepi jendela.
     for ($i = 0; $i -lt 40 -and (Get-Process -Id ([W]::Front()) -ErrorAction SilentlyContinue).Name -ne 'OpenWith'; $i++) { Start-Sleep 1 }
     Start-Sleep 2; $k = [W]::FrontRect(); "  jendela pilihan: $($k.Kiri),$($k.Atas) $($k.Kanan),$($k.Bawah)"
-    if ([Environment]::OSVersion.Version.Build -ge 22000) { $x1 = 116; $y1 = 184; $x2 = 123; $y2 = 30 } else { $x1 = 128; $y1 = 132; $x2 = 267; $y2 = 41 }
-    [W]::Click($k.Kiri + $x1, $k.Atas + $y1); Start-Sleep 1; Shot '0-pilihan'
+    if ([Environment]::OSVersion.Version.Build -ge 22000) { $x1 = 116; $y1 = 72 + 56 * $n; $x2 = 123; $y2 = 30 } else { $x1 = 128; $y1 = 32 + 50 * $n; $x2 = 267; $y2 = 41 }
+    [W]::Click($k.Kiri + $x1, $k.Atas + $y1); Start-Sleep 1; Shot "0-pilihan-$n"
     [W]::Click($k.Kiri + $x2, $k.Bawah - $y2); Start-Sleep 1
+}
+function Pasang($n) {
+    # Lewat CMD dengan perintah README. Windows bertanya app untuk tautan claude, kecuali di instalan .exe lama.
+    $script:P = Start-Process "$env:TEMP\pasang.cmd" -PassThru -WindowStyle Hidden -RedirectStandardOutput out\pasang.txt; $null = $P.Handle
+    if (-not $Lama) { Pilih $n }; [void]$P.WaitForExit(90000); Get-Content out\pasang.txt
 }
 $script:Nomor = 0
 function Tautan { [W]::Click(5, 300); Start-Sleep 1; $script:Nomor++; Start-Process "claude://claude.ai/new?uji=$($script:Nomor)" }
@@ -141,11 +149,12 @@ Check 'tombol taskbar masih digabung' { -not (Terpisah) }
 
 Title 'pasang launcher dengan perintah di README'
 $cmd = "powershell -ExecutionPolicy Bypass -c `"irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/$($Skrip -replace '\\', '/') | iex`""
-# Pertama kali, Windows bertanya app untuk tautan claude, kecuali di instalan .exe lama. Uji ini mengklik jawabannya seperti pemakai.
 Set-Content "$env:TEMP\pasang.cmd" $cmd -Encoding ascii
-$p = Start-Process "$env:TEMP\pasang.cmd" -PassThru -WindowStyle Hidden -RedirectStandardOutput out\pasang.txt; $null = $p.Handle
-if (-not $Lama) { Pilih }; [void]$p.WaitForExit(90000); Get-Content out\pasang.txt
-Check 'install dari CMD berhasil' { $p.ExitCode -eq 0 -and (Terpasang) }
+if (-not $Lama -and $Bagian -ne 'akun') {
+    Pasang 1; Check 'salah pilih app: disuruh pasang sekali lagi' { [W]::Handler() -ne 'Claude2.Tautan' -and (Get-Content out\pasang.txt) -match 'sekali lagi' }; CloseAll
+}
+Pasang 2
+Check 'install dari CMD berhasil' { $P.ExitCode -eq 0 -and (Terpasang) }
 Check 'tautan claude diarahkan ke launcher' { [W]::Handler() -eq 'Claude2.Tautan' -and (Get-Content out\pasang.txt) -match '^OK: tautan' }
 if ($Bagian -ne 'tautan') { Check 'Claude 2 yang sedang terbuka langsung punya tombol sendiri' { Terpisah } 15; Taskbar; Shot '0-setelah-pasang'; CloseAll }
 Remove-Item $Lnk1, $Lnk, $LnkStart; Invoke-Expression $cmd
@@ -208,7 +217,8 @@ OpenTwo; Start-Sleep 4; Tautan; Check 'tautan masuk ke Claude 2 kalau itu yang t
 OpenOne; Start-Sleep 4; Tautan; Check 'tautan masuk ke akun utama kalau itu yang terakhir dipakai' { [W]::Front() -eq $U } 15; Depan
 # Tanda kutip di tautan tidak boleh berubah jadi perintah tambahan untuk Claude.
 foreach ($isi in '"claude://claude.ai/new?a" --user-data-dir=C:\jahat "b"', '"claude://claude.ai/new?a\" --user-data-dir=C:\jahat \"b"') { [void][Diagnostics.Process]::Start($Exe, $isi); Start-Sleep 4 }
-Check 'tautan jahat tidak bisa menambah perintah' { -not (Test-Path C:\jahat) -and (Utama).Count -eq 1 -and (Kedua).Count -eq 1 }
+Check 'tautan jahat tidak bisa menambah perintah' { -not (Test-Path C:\jahat) -and -not (Procs | Where-Object { $_.CommandLine -match 'dir=C:\\jahat' }) }; Show
+Check 'tetap satu proses per akun' { (Utama).Count -eq 1 -and (Kedua).Count -eq 1 } 30
 
 Title 'tutup total, buka lagi (Claude 2 dulu)'
 CloseAll; OpenTwo; Check 'Claude 2 jalan sendiri' { (Kedua).Count -eq 1 } 30; Start-Sleep 6

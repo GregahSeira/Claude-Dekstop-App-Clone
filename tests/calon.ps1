@@ -70,9 +70,12 @@ static class Claude2
         switch (a)
         {
             case "1": return Buka(1, null);
-            case "2": if (Buka(2, null) != 0) return 1; Daftar(false); return Jaga();
+            case "2":
+                if (Buka(2, null) != 0) return 1;
+                try { Daftar(false); } catch (Exception) { }
+                return Jaga();
             case "jaga": return Jaga();
-            case "daftar": return Daftar(true) ? Terpilih() : 4;
+            case "daftar": try { return Daftar(true) ? Terpilih() : 4; } catch (Exception) { return -1; }
             case "pilih": return Pilih();
             case "cek": return Terpilih();
         }
@@ -147,7 +150,7 @@ static class Claude2
                 Isi(s, 5, IdTaskbar);   // terakhir, karena taskbar diperbarui saat ID diisi
                 sudah.Add(h);
             }
-            catch (COMException) { return; }   // jendelanya keburu ditutup
+            catch (Exception) { return; }   // jendelanya keburu ditutup, atau dibuka sebagai admin
             finally { Marshal.ReleaseComObject(s); }
         }
         var judul = new StringBuilder(16);
@@ -230,14 +233,18 @@ static class Claude2
             if (k == null) baru |= Tulis(@"Software\Classes\claude\shell\open\command", "", perintah);
         if (!baru) return true;
         SHChangeNotify(0x08000000, 0x1000, IntPtr.Zero, IntPtr.Zero);
-        // Ikon di Desktop diberi ID yang sama dengan jendelanya, lalu disalin ke Start.
-        string ikon = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) + @"\Claude 2.lnk";
-        IPropertyStore s;
-        if (!File.Exists(ikon) || SHGetPropertyStoreFromParsingName(ikon, IntPtr.Zero, 2, ref IidProperti, out s) != 0) return true;
-        Isi(s, 5, IdTaskbar);
-        s.Commit();
-        Marshal.ReleaseComObject(s);
-        File.Copy(ikon, Environment.GetFolderPath(Environment.SpecialFolder.Programs) + @"\Claude 2.lnk", true);
+        // Ikon di Desktop diberi ID yang sama dengan jendelanya, lalu disalin ke Start. Kalau gagal, Claude 2 tetap jalan.
+        try
+        {
+            string ikon = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) + @"\Claude 2.lnk";
+            IPropertyStore s;
+            if (!File.Exists(ikon) || SHGetPropertyStoreFromParsingName(ikon, IntPtr.Zero, 2, ref IidProperti, out s) != 0) return true;
+            Isi(s, 5, IdTaskbar);
+            s.Commit();
+            Marshal.ReleaseComObject(s);
+            File.Copy(ikon, Environment.GetFolderPath(Environment.SpecialFolder.Programs) + @"\Claude 2.lnk", true);
+        }
+        catch (Exception) { }
         return true;
     }
 
