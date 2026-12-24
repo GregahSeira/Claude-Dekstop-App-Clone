@@ -45,6 +45,10 @@ if [ ! -d /Applications/Claude.app ]; then
   echo "$(printf %s "$J" | python3 -c 'import json,sys;print(json.load(sys.stdin)["sha256"])')  claude.zip" | shasum -a 256 -c || exit 1
   ditto -xk claude.zip /Applications
 fi
+# Mac biasa tidak punya Xcode, jadi singkirkan dulu. Launcher harus tetap bisa dipasang.
+for x in /Applications/Xcode*.app /Library/Developer/CommandLineTools; do sudo mv "$x" "$x.off"; done
+sudo xcode-select --reset
+check "tidak ada alat developer, seperti di Mac biasa" bash -c '! xcode-select -p' 2>&1
 
 h "pasang launcher"
 curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/mac/claude2.sh" | bash -s install
