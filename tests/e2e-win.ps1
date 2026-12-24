@@ -71,7 +71,8 @@ function Script2 { powershell -NoProfile -ExecutionPolicy Bypass -File @args }
 Title 'siapkan'; (Get-CimInstance Win32_OperatingSystem).Caption; [Environment]::OSVersion.VersionString
 # Mesin uji Windows 11 masih menampilkan layar setup awal yang menutup desktop.
 Get-Process WWAHost, UserOOBEBroker, msoobe -ErrorAction SilentlyContinue | ForEach-Object { "  tutup $($_.Name)"; Stop-Process $_ -Force }
-Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 8 }; Depan; Shot '0-awal'
+Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 8 }
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; [W]::Click(800, 100); Start-Sleep 1; Depan; Shot '0-awal'
 if ($Lama) {
     winget install --id Anthropic.Claude --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity | Select-Object -Last 3
     Start-Sleep 5; CloseAll; Get-ChildItem "$env:LOCALAPPDATA\AnthropicClaude" | ForEach-Object { "  $($_.Name)" }
@@ -132,6 +133,14 @@ OpenTwo; Start-Sleep 4; [W]::Click(512, 591); Start-Sleep 6; Shot '3-login'
 Title 'berbagi setelan Claude Code'
 CloseAll; Script2 win\claude2.ps1 -ShareCode; OpenTwo; Check 'Claude 2 jalan (berbagi)' { (Kedua).Count -eq 1 } 30; Start-Sleep 2
 Check 'CLAUDE_CONFIG_DIR tidak dipasang' { $e = [W]::Env((Kedua)[0]); ($e -notcontains 'OPENFAIL') -and -not ($e -match '^CLAUDE_CONFIG_DIR=') }
+
+Title 'nama user berisi spasi dan tanda baca'
+CloseAll; Script2 win\claude2.ps1 | Out-Null; $s = (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk)
+$asli = $env:USERPROFILE; $env:USERPROFILE = "$env:TEMP\Budi & Ani's (100% ^ok!)"; New-Item -ItemType Directory -Force $env:USERPROFILE | Out-Null
+$aneh = $env:USERPROFILE; Start-Process $s.TargetPath -ArgumentList $s.Arguments; $env:USERPROFILE = $asli
+Check 'folder data benar' { @(Procs | Where-Object { $_.CommandLine.Contains("$aneh\Claude2\claude2-data") }).Count -eq 1 } 30; Show
+Check 'CLAUDE_CONFIG_DIR benar' { $p = @(Procs)[0]; [W]::Env([int]$p.ProcessId) -contains "CLAUDE_CONFIG_DIR=$aneh\.claude-2" }
+Check 'data tertulis di folder itu' { Test-Path -LiteralPath "$aneh\Claude2\claude2-data\Local State" } 40
 
 Title 'copot'
 Script2 win\claude2.ps1 -Action Uninstall

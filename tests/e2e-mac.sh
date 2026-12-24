@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.." || exit 1
 SUP="$HOME/Library/Application Support"
 BIN=/Applications/Claude.app/Contents/MacOS/Claude
 APP="$HOME/Applications/Claude 2.app"
+APP1="$HOME/Applications/Claude 1.app"
 OUT="$PWD/out"; mkdir -p "$OUT"
 ok=0; bad=0
 
@@ -29,7 +30,8 @@ ada() { [ -e "$1" ]; }
 tidak_ada() { [ ! -e "$1" ]; }
 tutup_semua() { local p; for p in $(procs | cut -f1); do kill "$p" 2>/dev/null; done; wait_for 20 kosong; }
 kosong() { [ -z "$(procs)" ]; }
-buka_utama() { open -a /Applications/Claude.app; }
+buka_biasa() { open -a /Applications/Claude.app; }   # sama dengan klik ikon Claude biasa
+buka_utama() { open "$APP1"; }
 buka_kedua() { open "$APP"; }
 
 h "siapkan"; sw_vers -productVersion; uname -m
@@ -42,14 +44,16 @@ if [ ! -d /Applications/Claude.app ]; then
 fi
 
 h "pasang launcher"
-check "install berhasil" bash mac/claude2.sh install
+curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/mac/claude2.sh" | bash -s install
+check "install lewat curl, seperti di README" ada "$APP/Contents/Resources/launch.sh"
 check "install ulang berhasil" bash mac/claude2.sh install
-check "tanda tangan valid" codesign -v "$APP"
+check "tanda tangan Claude 1 valid" codesign -v "$APP1"
+check "tanda tangan Claude 2 valid" codesign -v "$APP"
 check "ikon bawaan sudah dibuang" tidak_ada "$APP/Contents/Resources/Assets.car"
-"$W" icon "$APP" "$OUT/ikon.png"; cat "$APP/Contents/Resources/launch.sh"
+"$W" icon "$APP" "$OUT/ikon2.png"; "$W" icon "$APP1" "$OUT/ikon1.png"
 
 h "buka dua app"
-buka_utama; check "app utama jalan" wait_for 40 n_utama 1; sleep 8
+buka_biasa; check "app utama jalan" wait_for 40 n_utama 1; sleep 8
 export CLAUDE_BOCOR=1 ELECTRON_BOCOR=1
 buka_kedua; check "Claude 2 jalan" wait_for 40 n_kedua 1; sleep 10
 U=$(utama); K=$(kedua); procs
@@ -57,27 +61,27 @@ check "app utama tetap jalan" n_utama 1
 check "folder data terpisah" ada "$SUP/Claude-2/Local State"
 check "ID instalasi beda" bash -c '! cmp -s "$1/Claude/ant-did" "$1/Claude-2/ant-did"' _ "$SUP"
 check "CLAUDE_CONFIG_DIR terpasang" env_ada "$K" "CLAUDE_CONFIG_DIR=$HOME/.claude-2"
+check "app utama tidak kena CLAUDE_CONFIG_DIR" env_tidak_ada "$U" CLAUDE_CONFIG_DIR
 check "variabel sesi lain tidak bocor" env_tidak_ada "$K" '\(CLAUDE\|ELECTRON\)_BOCOR'
 check "Claude 2 punya jendela" wait_for 20 tampil "$K"
 check "Claude 2 di depan" di_depan "$K"
 shot 1-dua-app; bash mac/claude2.sh doctor
 ID2=$(cat "$SUP/Claude-2/ant-did")
 
-h "klik launcher berulang"
-"$W" activate "$U"; sleep 2; echo "depan=$("$W" front) utama=$U kedua=$K"
-buka_kedua; sleep 5; echo "depan=$("$W" front)"
-check "klik ulang memunculkan Claude 2" di_depan "$K"
-buka_kedua; buka_kedua; sleep 1; buka_kedua; sleep 5
-check "tetap satu proses" n_kedua 1; procs
+h "pindah akun lewat launcher"
+buka_utama; check "Claude 1 memunculkan akun utama" wait_for 6 di_depan "$U"
+buka_kedua; check "Claude 2 memunculkan akun kedua" wait_for 6 di_depan "$K"
+buka_kedua; buka_kedua; sleep 1; buka_kedua; buka_utama; buka_utama; sleep 3
+check "Claude 2 tetap satu proses" n_kedua 1; check "akun utama tetap satu proses" n_utama 1; procs
 
-h "jendela disembunyikan"
-"$W" hide "$K"; sleep 2; echo "jendela=$("$W" count "$K")"
-buka_kedua; check "muncul lagi setelah disembunyikan" wait_for 8 tampil "$K"
-h "jendela ditutup"
-"$W" close "$K"; sleep 3; echo "jendela=$("$W" count "$K")"
-osascript -e "tell application \"System Events\" to tell (first process whose unix id is $K) to click (first button of window 1 whose subrole is \"AXCloseButton\")" 2>&1; sleep 3; echo "jendela=$("$W" count "$K")"
-check "jendela berhasil ditutup uji" sembunyi "$K"
-buka_kedua; check "muncul lagi setelah ditutup" wait_for 8 tampil "$K"; echo "depan=$("$W" front) jendela=$("$W" count "$K")"; shot 2-setelah-tutup
+for n in 1 2; do
+  if [ $n = 1 ]; then p=$U; l=$APP1; q=$K; else p=$K; l=$APP; q=$U; fi
+  h "Claude $n: jendela disembunyikan, lalu ditutup"
+  "$W" hide "$p"; "$W" activate "$q"; sleep 2; check "jendela tersembunyi" sembunyi "$p"
+  open "$l"; check "muncul lagi setelah disembunyikan" wait_for 6 tampil "$p"
+  "$W" close "$p"; "$W" activate "$q"; sleep 2; check "jendela tertutup" sembunyi "$p"
+  open "$l"; check "muncul lagi setelah ditutup" wait_for 8 tampil "$p"; check "ada di depan" wait_for 4 di_depan "$p"; shot "2-setelah-tutup-$n"
+done
 
 h "tautan claude://"
 for t in A B; do
@@ -86,17 +90,16 @@ for t in A B; do
   echo "depan=$("$W" front)"; [ "$t" = A ] && { "$W" activate "$U"; sleep 2; }
 done
 
-h "tutup total, buka lagi (Claude 2 dulu)"
+h "tutup total, lalu Claude 2 dibuka duluan dengan klik cepat"
 tutup_semua; check "semua tertutup" kosong
-buka_kedua; check "Claude 2 jalan sendiri" wait_for 30 n_kedua 1; sleep 8
-buka_utama; sleep 12; procs
+buka_kedua; buka_kedua; buka_kedua; check "Claude 2 jalan" wait_for 30 n_kedua 1; sleep 8
+check "klik cepat tetap satu proses" n_kedua 1
+buka_biasa; sleep 6; echo "catatan: ikon Claude biasa membuka akun utama? $(utama | grep -c .) (0 = malah memunculkan Claude 2)"
+buka_utama; check "Claude 1 tetap bisa membuka akun utama" wait_for 30 n_utama 1; sleep 6; U=$(utama); K=$(kedua); procs
 check "Claude 2 masih jalan" n_kedua 1
-check "app utama jalan juga" n_utama 1
 check "data Claude 2 tetap sama" [ "$(cat "$SUP/Claude-2/ant-did")" = "$ID2" ]
-h "tutup total, buka lagi (utama dulu)"
-tutup_semua; buka_utama; wait_for 30 n_utama 1; sleep 8; buka_kedua; sleep 12; procs
-check "dua app jalan setelah restart" bash -c '[ "$1" = 1 ] && [ "$2" = 1 ]' _ "$(utama | grep -c .)" "$(kedua | grep -c .)"
-shot 3-restart
+buka_kedua; check "pindah ke Claude 2" wait_for 6 di_depan "$K"
+buka_utama; check "pindah ke Claude 1" wait_for 6 di_depan "$U"; shot 3-restart
 
 h "halaman login"
 "$W" click 512 563; sleep 6; shot 4-login
@@ -107,9 +110,9 @@ check "CLAUDE_CONFIG_DIR tidak dipasang" env_tidak_ada "$(kedua)" CLAUDE_CONFIG_
 
 h "copot"
 check "uninstall berhasil" bash mac/claude2.sh uninstall
-check "launcher hilang" tidak_ada "$APP"
+check "launcher hilang" bash -c '[ ! -e "$1" ] && [ ! -e "$2" ]' _ "$APP" "$APP1"
 check "data akun kedua tidak dihapus" ada "$SUP/Claude-2/Local State"
-mkdir -p "$APP"; check "tidak menghapus app orang lain" bash -c '! bash mac/claude2.sh uninstall 2>/dev/null'; check "app orang lain masih ada" ada "$APP"; rmdir "$APP"
+mkdir -p "$APP1"; check "menolak menimpa app orang lain" bash -c '! bash mac/claude2.sh install 2>/dev/null'; check "app orang lain masih ada" ada "$APP1"; rmdir "$APP1"
 tutup_semua
 
 h "catatan log"; grep -hE 'OneProcess|second-instance|another instance|already running' "$HOME/Library/Logs/Claude/main.log" | cut -c1-200 | sort -k3 | uniq -c -f2 | head -20

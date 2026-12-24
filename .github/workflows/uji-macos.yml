@@ -1,7 +1,7 @@
 name: Uji macOS
 on:
   push:
-    paths: ['mac/**', 'tests/*mac*']
+    paths: ['mac/**', 'tests/e2e-mac.sh', 'tests/mac-window.swift', '.github/workflows/uji-macos.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15-intel, xcode-27]
+        os: [xcode-27, macos-26, macos-15-intel]   # xcode-27 = macOS 27
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
