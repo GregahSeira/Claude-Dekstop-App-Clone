@@ -7,7 +7,7 @@ Set-Location (Join-Path $PSScriptRoot '..')
 New-Item -ItemType Directory -Force out | Out-Null
 $script:Ok = 0; $script:Bad = 0
 $Data = "$env:USERPROFILE\Claude2\claude2-data"
-$Skrip = if (Test-Path tests\calon.ps1) { 'tests\calon.ps1' } else { 'win\claude2.ps1' }
+$Skrip = 'win\claude2.ps1'
 $Lama = $env:CLAUDE_VARIAN -eq "exe"   # instalan .exe lama, yang masih dipasang winget
 $Bagian = $env:CLAUDE_BAGIAN           # akun atau tautan, dijalankan bareng di dua mesin supaya cepat. Kosong = semuanya
 $ExeLama = "$env:LOCALAPPDATA\AnthropicClaude\claude.exe"
