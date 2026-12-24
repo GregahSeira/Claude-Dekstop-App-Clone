@@ -70,9 +70,9 @@ static class Claude2
         switch (a)
         {
             case "1": return Buka(1, null);
-            case "2": if (Buka(2, null) != 0) return 1; Daftar(); return Jaga();
+            case "2": if (Buka(2, null) != 0) return 1; Daftar(false); return Jaga();
             case "jaga": return Jaga();
-            case "daftar": return Daftar() ? Terpilih() : 4;
+            case "daftar": return Daftar(true) ? Terpilih() : 4;
             case "pilih": return Pilih();
             case "cek": return Terpilih();
         }
@@ -139,12 +139,16 @@ static class Claude2
         IPropertyStore s;
         if (!sudah.Contains(h) && SHGetPropertyStoreForWindow(h, ref IidProperti, out s) == 0)
         {
-            Isi(s, 2, "\"" + Exe + "\" 2");
-            Isi(s, 4, "Claude 2");
-            Isi(s, 3, Ikon);
-            Isi(s, 5, IdTaskbar);   // terakhir, karena taskbar diperbarui saat ID diisi
-            Marshal.ReleaseComObject(s);
-            sudah.Add(h);
+            try
+            {
+                Isi(s, 2, "\"" + Exe + "\" 2");
+                Isi(s, 4, "Claude 2");
+                Isi(s, 3, Ikon);
+                Isi(s, 5, IdTaskbar);   // terakhir, karena taskbar diperbarui saat ID diisi
+                sudah.Add(h);
+            }
+            catch (COMException) { return; }   // jendelanya keburu ditutup
+            finally { Marshal.ReleaseComObject(s); }
         }
         var judul = new StringBuilder(16);
         GetWindowText(h, judul, judul.Capacity);
@@ -175,11 +179,12 @@ static class Claude2
         GetWindowThreadProcessId(h, out pid);
         IntPtr p = OpenProcess(0x1000, false, pid);
         if (p == IntPtr.Zero) return 0;
-        IntPtr b = Marshal.AllocHGlobal(65600);
+        IntPtr b = IntPtr.Zero;
         try
         {
             var jalur = new StringBuilder(n);
             if (!QueryFullProcessImageName(p, 0, jalur, ref n) || !jalur.ToString().EndsWith(@"\claude.exe", StringComparison.OrdinalIgnoreCase)) return 0;
+            b = Marshal.AllocHGlobal(65600);
             if (NtQueryInformationProcess(p, 60, b, 65600, out n) != 0) return 1;   // 60 = baris perintah
             string perintah = Marshal.PtrToStringUni(Marshal.ReadIntPtr(b, IntPtr.Size), (ushort)Marshal.ReadInt16(b) / 2);
             return perintah.IndexOf(Data, StringComparison.OrdinalIgnoreCase) >= 0 ? 2 : 1;
@@ -206,12 +211,12 @@ static class Claude2
         return Buka(dua ? 2 : 1, tautan);
     }
 
-    static bool Daftar()
+    static bool Daftar(bool baru)
     {
         int n = 0;
         if (GetCurrentPackageFullName(ref n, null) != 15700) return false;   // di dalam app Claude, registry-nya terpisah
         string perintah = "\"" + Exe + "\" \"%1\"", kelas = @"Software\Classes\" + ProgId, info = @"Software\Claude2\Capabilities";
-        bool baru = Tulis(kelas, "", "URL:claude");
+        baru |= Tulis(kelas, "", "URL:claude");
         baru |= Tulis(kelas, "URL Protocol", "");
         baru |= Tulis(kelas + @"\shell\open\command", "", perintah);
         baru |= Tulis(kelas + @"\Application", "ApplicationName", NamaPenerus);
@@ -352,7 +357,7 @@ function Build-Helper {
     $p.OutputAssembly = $Exe
     $p.CompilerOptions = '/target:winexe /optimize+'
     if (Test-Path "$HomeDir\claude2.ico") { $p.CompilerOptions += " /win32icon:`"$HomeDir\claude2.ico`"" }
-    [void]$p.ReferencedAssemblies.AddRange(@('System.dll', 'System.Windows.Forms.dll'))
+    [void]$p.ReferencedAssemblies.AddRange(@('System.dll', 'System.Core.dll', 'System.Windows.Forms.dll'))
     $code = if ($ShareCode) { $Source.Replace('Bersama = false', 'Bersama = true') } else { $Source }
     $r = (New-Object Microsoft.CSharp.CSharpCodeProvider).CompileAssemblyFromSource($p, $code)
     if ($r.Errors.HasErrors) { throw ($r.Errors | Where-Object { -not $_.IsWarning } | Select-Object -First 1) }

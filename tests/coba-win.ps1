@@ -67,7 +67,7 @@ function Tombol {
     foreach ($e in Isi $baki) { if ($e.Current.Name -match 'Claude') { "  taskbar: '$($e.Current.Name)' id='$($e.Current.AutomationId)' $($e.Current.ControlType.ProgrammaticName)" } }
 }
 function Siapa { $f = [X]::Front(); $a = if ((Utama) -contains $f) { 'AKUN 1' } elseif ((Kedua) -contains $f) { 'AKUN 2' } else { (Get-Process -Id $f -ErrorAction SilentlyContinue).Name }; "  depan=$a | proses akun1=$((Utama).Count) akun2=$((Kedua).Count) | catatan terakhir=$((Get-ItemProperty HKCU:\Software\Claude2 -ErrorAction SilentlyContinue).Akhir)" }
-function Asosiasi { "  progid=$([X]::Assoc('claude', 20)) | app=$([X]::Assoc('claude', 4)) | perintah=$([X]::Assoc('claude', 1))"; (reg query HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\claude /s 2>$null) -match 'UserChoice|ProgId' | ForEach-Object { "  $($_.Trim() -replace '.*UrlAssociations')" } }
+function Asosiasi { "  progid=$([X]::Assoc('claude', 20)) | app=$([X]::Assoc('claude', 4)) | perintah=$([X]::Assoc('claude', 1))"; @(reg query HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\claude /s 2>$null) -match 'UserChoice|ProgId' | ForEach-Object { "  $($_.Trim() -replace '.*UrlAssociations')" } }
 function Pilih($nama, $tombol) {
     Tunggu { (Get-Process -Id ([X]::Front()) -ErrorAction SilentlyContinue).Name -eq 'OpenWith' } 15; Start-Sleep 1; $d = $AE::FromHandle([X]::GetForegroundWindow())
     "  jendela: $($d.Current.Name) / $($d.Current.ClassName)"; Isi $d | Where-Object { $_.Current.Name } | ForEach-Object { "    $($_.Current.ControlType.ProgrammaticName -replace 'ControlType.') '$($_.Current.Name)' aktif=$($_.Current.IsEnabled)" } | Select-Object -Unique -First 25
@@ -79,7 +79,7 @@ function TutupDialog { Get-Process OpenWith, SystemSettings -ErrorAction Silentl
 function Buka2 { explorer.exe "$Desktop\Claude 2.lnk" }
 function Buka1 { explorer.exe "$Desktop\Claude 1.lnk" }
 function Resmi { if ($Lama) { Start-Process "$env:LOCALAPPDATA\AnthropicClaude\claude.exe" } else { Start-Process 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' } }
-function Tautan($n) { [X]::Click(5, 300); Start-Sleep -Milliseconds 700; Start-Process "claude://claude.ai/new?uji=$n"; Start-Sleep 4; "  [$n]"; Siapa; if (Get-Process OpenWith -ErrorAction SilentlyContinue) { '  OpenWith muncul'; Shot "openwith-$n" } }
+function Tautan($n) { [X]::Click(5, 300); Start-Sleep -Milliseconds 700; Start-Process "claude://claude.ai/new?uji=$n"; Start-Sleep 4; "  [$n]"; Siapa; if ((Get-Process -Id ([X]::Front()) -ErrorAction SilentlyContinue).Name -eq 'OpenWith') { Shot "openwith-$n" } }
 
 T 'siapkan'; (Get-CimInstance Win32_OperatingSystem).Caption; [Environment]::OSVersion.VersionString; $env:PROCESSOR_ARCHITECTURE; "varian=$env:CLAUDE_VARIAN"
 Get-Process WWAHost, UserOOBEBroker, msoobe, wsl -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -104,7 +104,7 @@ $pasang = Start-Process powershell '-NoProfile -ExecutionPolicy Bypass -File tes
 Tunggu { Get-Process OpenWith, SystemSettings -ErrorAction SilentlyContinue } 40; Start-Sleep 3; Shot 'b-pilihan'; Asosiasi; Pilih '^Claude 1 atau 2' '^(Always|OK)$'
 $pasang.WaitForExit(60000); Get-Content out\pasang.txt, out\pasang-err.txt; Asosiasi; Start-Sleep 3; Tombol; Siapa; Shot 'c-versi-baru'
 Get-Process claude2 -ErrorAction SilentlyContinue | ForEach-Object { "  penjaga pid=$($_.Id) memori=$([int]($_.PrivateMemorySize64 / 1MB)) MB" }
-foreach ($p in (Kedua)) { foreach ($h in [X]::Wins($p, $false)) { "  $h '$([X]::Text($h))' " + [X]::Win($h, $null, $null, $null, $null) } }
+foreach ($p in (Kedua)) { foreach ($h in [X]::Wins($p, $false)) { "  $h '$([X]::Text($h))' " + $(try { [X]::Win($h, $null, $null, $null, $null) } catch { 'tanpa ID' }) } }
 
 T 'tautan'
 Buka2; Start-Sleep 3; Tautan 'akun2-terakhir'
@@ -113,6 +113,11 @@ Buka2; Start-Sleep 3; foreach ($h in [X]::Wins((Kedua)[0], $false)) { [void][X]:
 Buka2; Start-Sleep 2; & "$Rumah\claude2.exe" 'claude://claude.ai/new?a=" --user-data-dir=C:\jahat "b\'; Start-Sleep 4; '  [tautan jahat]'; Siapa; "  folder jahat: $(Test-Path C:\jahat)"
 & "$Rumah\claude2.exe" 'claude://claude.ai/new' '--no-sandbox'; Start-Sleep 2; '  [dua argumen]'; Siapa
 Get-Content "$Data\logs\main.log" -Tail 60 -ErrorAction SilentlyContinue | Select-String 'claude:|deep|second-instance' | Select-Object -Last 6 | ForEach-Object { "  log2: $($_.Line.Substring(0, [Math]::Min(200, $_.Line.Length)))" }
+
+T 'tautan login (token palsu) ke Claude 2'
+Buka2; Start-Sleep 3; [X]::Click(5, 300); Start-Sleep 1; Start-Process 'claude://claude.ai/magic-link#00000000000000000000000000000000:dWppQGV4YW1wbGUuY29t'; Start-Sleep 7; Siapa; Shot 'd-magic-akun2'
+Isi $AE::FromHandle([X]::GetForegroundWindow()) | Where-Object { $_.Current.Name } | ForEach-Object { "    $($_.Current.ControlType.ProgrammaticName -replace 'ControlType.') '$($_.Current.Name)'" } | Select-Object -Unique -First 14
+Buka1; Start-Sleep 4; Shot 'd-magic-akun1'; Isi $AE::FromHandle([X]::GetForegroundWindow()) | Where-Object { $_.Current.Name } | ForEach-Object { "    akun1: $($_.Current.ControlType.ProgrammaticName -replace 'ControlType.') '$($_.Current.Name)'" } | Select-Object -Unique -First 8
 
 T 'Edge'
 Set-Content uji.html '<title>uji</title><body onclick="location.href=''claude://claude.ai/new?uji=edge''" style="font-size:40px">klik di sini</body>'
@@ -135,7 +140,7 @@ T 'pasang ulang setelah memilih Claude resmi'
 Start-Process "$env:windir\System32\OpenWith.exe" '"claude://claude.ai/new?claude2"'; Start-Sleep 3; Shot 'i-openwith-lagi'; Pilih '^Claude 1 atau 2' '^(Always|OK)$'; Asosiasi; TutupDialog
 
 T 'paket Claude dipasang ulang'
-if (-not $Lama) { Get-Process Claude -ErrorAction SilentlyContinue | Stop-Process -Force; Get-AppxPackage Claude | Remove-AppxPackage -PreserveApplicationData; Start-Sleep 2; '  tanpa paket:'; Asosiasi; Add-AppxPackage -Path claude.msix; Start-Sleep 3; '  dipasang lagi:'; Asosiasi; reg query HKCU\Software\Classes\claude /s 2>&1 | Select-Object -First 9; "  daftar=$((Start-Process "$Rumah\claude2.exe" daftar -PassThru -Wait).ExitCode)"; Asosiasi }
+if (-not $Lama) { Get-Process Claude -ErrorAction SilentlyContinue | Stop-Process -Force; Get-AppxPackage Claude | Remove-AppxPackage; Start-Sleep 2; '  tanpa paket:'; Asosiasi; Add-AppxPackage -Path claude.msix; Start-Sleep 3; '  dipasang lagi:'; Asosiasi; reg query HKCU\Software\Classes\claude /s 2>&1 | Select-Object -First 9; "  daftar=$((Start-Process "$Rumah\claude2.exe" daftar -PassThru -Wait).ExitCode)"; Asosiasi }
 
 T 'copot'
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\calon.ps1 -Action Uninstall; Asosiasi; Resmi; Start-Sleep 7; Tautan 'setelah-copot'; TutupDialog; reg query HKCU\Software\Classes\claude /s 2>&1 | Select-Object -First 9
