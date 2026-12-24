@@ -13,7 +13,7 @@ lihat() { echo "$(date +%T) $1: versi di disk=$(versi) utama=$(utama) kedua=$(ke
 quit() { osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($1).terminate" >/dev/null; }
 sw_vers -productVersion
 curl -fsSL -o claude.zip https://downloads.claude.ai/releases/darwin/universal/19.39161.7/Claude-8886f361d995f1da5d3c7526d77094a0002371a4.zip && ditto -xk claude.zip /Applications; codesign -v /Applications/Claude.app && echo "tanda tangan sah"
-bash mac/claude2.sh install; lihat awal
+bash mac/claude2.sh install || exit 1; lihat awal
 open "$HOME/Applications/Claude 1.app"; sleep 8; open "$HOME/Applications/Claude 2.app"; sleep 8; lihat "dua-duanya terbuka"
 ID=$(cat "$SUP/Claude-2/ant-did")
 for i in $(seq 1 18); do grep -qiE 'update.*downloaded|downloaded.*update' "$LOG" && break; sleep 10; done; lihat "unduhan update"
