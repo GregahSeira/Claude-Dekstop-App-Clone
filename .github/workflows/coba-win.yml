@@ -1,0 +1,24 @@
+name: Coba Windows
+on:
+  push:
+    paths: ['tests/coba-win.ps1', '.github/workflows/coba-win.yml']
+permissions:
+  contents: read
+concurrency:
+  group: coba-win-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  coba:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - shell: powershell
+        run: .\tests\coba-win.ps1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "coba-${{ matrix.os }}", path: out, if-no-files-found: ignore, retention-days: 3 }
