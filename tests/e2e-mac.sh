@@ -87,12 +87,9 @@ for n in 1 2; do
   open "$l"; check "muncul lagi setelah ditutup" wait_for 15 tampil "$p"; check "ada di depan" wait_for 15 di_depan "$p"; shot "2-setelah-tutup-$n"
 done
 
-h "tautan claude://"
-for t in A B; do
-  open "claude://claude.ai/new?probe=TAUTAN$t"; sleep 8
-  echo "TAUTAN$t masuk ke:"; grep -rlE "probe(=|%3D)TAUTAN$t" "$SUP/Claude" "$SUP/Claude-2" 2>/dev/null | sed "s#$SUP/##" | cut -d/ -f1 | sort | uniq -c
-  echo "depan=$("$W" front)"; [ "$t" = A ] && { "$W" activate "$U"; sleep 2; }
-done
+h "tautan browser"
+buka_kedua; wait_for 15 di_depan "$K"; open "claude://claude.ai/new"
+check "masuk ke akun yang dibuka duluan" wait_for 15 di_depan "$U"
 
 h "tutup total, lalu Claude 2 dibuka duluan dengan klik cepat"
 tutup_semua; check "semua tertutup" kosong
@@ -101,6 +98,7 @@ check "klik cepat tetap satu proses" n_kedua 1
 buka_biasa; sleep 6; echo "catatan: ikon Claude biasa membuka akun utama? $(utama | grep -c .) (0 = malah memunculkan Claude 2)"
 buka_utama; check "Claude 1 tetap bisa membuka akun utama" wait_for 30 n_utama 1; sleep 6; U=$(utama); K=$(kedua); procs
 check "Claude 2 masih jalan" n_kedua 1
+open "claude://claude.ai/new"; check "tautan browser ikut masuk ke Claude 2, karena dibuka duluan" wait_for 15 di_depan "$K"
 check "data Claude 2 tetap sama" [ "$(cat "$SUP/Claude-2/ant-did")" = "${ID2:-kosong}" ]
 buka_kedua; check "pindah ke Claude 2" wait_for 15 di_depan "$K"
 buka_utama; check "pindah ke Claude 1" wait_for 15 di_depan "$U"; shot 3-restart

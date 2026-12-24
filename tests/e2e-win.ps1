@@ -120,6 +120,8 @@ Script2 win\claude2.ps1 -Action Doctor
 Title 'pindah akun lewat shortcut'
 OpenOne; Check 'Claude 1 memunculkan akun utama' { [W]::Front() -eq $U } 15; Depan
 OpenTwo; Check 'Claude 2 memunculkan akun kedua' { [W]::Front() -eq $K } 15; Depan
+OpenMain; Check 'ikon Claude biasa memunculkan akun utama' { [W]::Front() -eq $U } 15; Depan
+OpenTwo; Start-Sleep 4; Start-Process 'claude://claude.ai/new'; Check 'tautan browser masuk ke akun utama' { [W]::Front() -eq $U } 15; Depan
 OpenTwo; OpenTwo; Start-Sleep 1; OpenTwo; OpenOne; OpenOne; Start-Sleep 8; Show
 Check 'klik berulang tetap satu proses per akun' { (Utama).Count -eq 1 -and (Kedua).Count -eq 1 } 15
 
