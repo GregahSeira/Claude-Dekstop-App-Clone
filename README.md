@@ -41,7 +41,7 @@ Salah pilih di langkah 3, atau masih pakai versi lama? Jalankan perintah yang sa
 ## Pakai
 
 - `Claude 1` membuka akun utama, `Claude 2` membuka akun kedua. Klik lagi kapan saja untuk pindah akun.
-- **Windows:** Claude 2 punya tombol sendiri di taskbar, bergambar angka 2. Tautan dari browser masuk ke Claude yang terakhir kamu pakai. Kalau Claude 2 tertutup, tautan masuk ke akun utama.
+- **Windows:** Claude 2 punya tombol sendiri di taskbar, bergambar logo Claude warna biru. Tautan dari browser masuk ke Claude yang terakhir kamu pakai. Kalau Claude 2 tertutup, tautan masuk ke akun utama.
 - **macOS:** biasakan buka `Claude 1` dulu. Ikon Claude biasa dan tautan dari browser bisa mengikuti akun yang lebih dulu dibuka.
 - Pintasan keyboard Claude ikut akun yang lebih dulu dibuka.
 

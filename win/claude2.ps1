@@ -64,7 +64,7 @@ static class Claude2
     const string IdTaskbar = "Claude2.Akun", ProgId = "Claude2.Tautan", NamaPenerus = "Claude 1 atau 2";
     const string TautanUji = "claude://claude.ai/new?claude2";
     static readonly string Exe = Assembly.GetExecutingAssembly().Location, Folder = Path.GetDirectoryName(Exe);
-    static readonly string Data = Folder + @"\claude2-data", Ikon = Folder + @"\claude2.ico,0";
+    static readonly string Data = Folder + @"\claude2-data", Ikon = Folder + @"\ikon2.ico,0";
 
     [STAThread]
     static int Main(string[] arg)
@@ -176,6 +176,7 @@ static class Claude2
         {
             try
             {
+                Isi(s, 5, null);        // dilepas dulu, supaya ikon baru terpakai walaupun ID-nya sudah sama
                 Isi(s, 2, "\"" + Exe + "\" 2");
                 Isi(s, 4, "Claude 2");
                 Isi(s, 3, Ikon);
@@ -193,7 +194,7 @@ static class Claude2
     static void Isi(IPropertyStore s, int nomor, string teks)
     {
         var k = new Kunci { Grup = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Nomor = nomor };
-        var n = new Nilai { Jenis = 31, Teks = Marshal.StringToCoTaskMemUni(teks) };
+        var n = new Nilai { Jenis = (short)(teks == null ? 0 : 31), Teks = Marshal.StringToCoTaskMemUni(teks) };
         try { s.SetValue(ref k, ref n); } finally { Marshal.FreeCoTaskMem(n.Teks); }
     }
 
@@ -365,29 +366,57 @@ function Find-Claude {
     }
 }
 
-function Write-Icon([string]$Number) {
-    # Ikon angka, supaya dua shortcut ini tidak tertukar.
-    Add-Type -AssemblyName System.Drawing
-    $sizes = 256, 64, 48, 32, 16
+function Get-ClaudeLogo {
+    # Logo diambil dari app Claude di komputer ini, jadi tidak perlu disimpan di repo.
+    Add-Type -AssemblyName System.Drawing, WindowsBase, PresentationCore
+    Add-Type -Namespace Claude2 -Name Ikon -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int PrivateExtractIcons(string berkas, int nomor, int lebar, int tinggi, IntPtr[] ikon, int[] id, int jumlah, int opsi);'
+    $dir = (Get-AppxPackage -Name Claude | Select-Object -First 1).InstallLocation
+    if (-not $dir) { $dir = "$env:LOCALAPPDATA\AnthropicClaude" }
+    $app = Get-ChildItem -LiteralPath $dir -Filter claude.exe -Recurse -Depth 1 | Sort-Object Length | Select-Object -Last 1
+    $h = New-Object IntPtr[] 1
+    if ([Claude2.Ikon]::PrivateExtractIcons($app.FullName, 0, 256, 256, $h, (New-Object int[] 1), 1, 0) -ne 1) { throw 'Ikon app Claude tidak ditemukan.' }
+    # Lewat WPF, karena System.Drawing membuang bagian transparan ikon.
+    $src = [System.Windows.Interop.Imaging]::CreateBitmapSourceFromHIcon($h[0], [System.Windows.Int32Rect]::Empty, [System.Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions())
+    $png = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+    $png.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($src))
+    $ms = New-Object System.IO.MemoryStream
+    $png.Save($ms)
+    [System.Drawing.Image]::FromStream($ms)
+}
+
+function Write-Icon([string]$Number, [System.Drawing.Image]$Logo) {
+    # Dengan $Logo: logo itu versi biru. Tanpa $Logo: angka di kotak biru.
+    $sizes = 256, 64, 48, 32, 24, 16
+    $m = New-Object System.Drawing.Imaging.ColorMatrix   # merah dan biru ditukar, jadi oranye Claude menjadi biru
+    $m.Matrix00 = 0; $m.Matrix02 = 1; $m.Matrix20 = 1; $m.Matrix22 = 0
+    $blue = New-Object System.Drawing.Imaging.ImageAttributes
+    $blue.SetColorMatrix($m)
+    $blue.SetWrapMode('TileFlipXY')
     $images = foreach ($n in $sizes) {
         $bmp = New-Object System.Drawing.Bitmap $n, $n
         $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.SmoothingMode = 'AntiAlias'
-        $g.TextRenderingHint = 'AntiAliasGridFit'
-        $r = [int]($n * 0.4)
-        $e = $n - $r - 1
-        $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-        $path.AddArc(0, 0, $r, $r, 180, 90)
-        $path.AddArc($e, 0, $r, $r, 270, 90)
-        $path.AddArc($e, $e, $r, $r, 0, 90)
-        $path.AddArc(0, $e, $r, $r, 90, 90)
-        $path.CloseFigure()
-        $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(33, 89, 191))), $path)
-        $font = New-Object System.Drawing.Font 'Segoe UI', ($n * 0.68), ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
-        $fmt = New-Object System.Drawing.StringFormat
-        $fmt.Alignment = 'Center'
-        $fmt.LineAlignment = 'Center'
-        $g.DrawString($Number, $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 0, 0, $n, $n), $fmt)
+        if ($Logo) {
+            $g.InterpolationMode = 'HighQualityBicubic'
+            $g.PixelOffsetMode = 'HighQuality'
+            $g.DrawImage($Logo, (New-Object System.Drawing.Rectangle 0, 0, $n, $n), 0, 0, $Logo.Width, $Logo.Height, 'Pixel', $blue)
+        } else {
+            $g.SmoothingMode = 'AntiAlias'
+            $g.TextRenderingHint = 'AntiAliasGridFit'
+            $r = [int]($n * 0.4)
+            $e = $n - $r - 1
+            $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+            $path.AddArc(0, 0, $r, $r, 180, 90)
+            $path.AddArc($e, 0, $r, $r, 270, 90)
+            $path.AddArc($e, $e, $r, $r, 0, 90)
+            $path.AddArc(0, $e, $r, $r, 90, 90)
+            $path.CloseFigure()
+            $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(33, 89, 191))), $path)
+            $font = New-Object System.Drawing.Font 'Segoe UI', ($n * 0.68), ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
+            $fmt = New-Object System.Drawing.StringFormat
+            $fmt.Alignment = 'Center'
+            $fmt.LineAlignment = 'Center'
+            $g.DrawString($Number, $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 0, 0, $n, $n), $fmt)
+        }
         $g.Dispose()
         $ms = New-Object System.IO.MemoryStream
         $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
@@ -406,7 +435,9 @@ function Write-Icon([string]$Number) {
         $offset += $images[$i].Length
     }
     foreach ($img in $images) { $w.Write([byte[]]$img) }
-    [System.IO.File]::WriteAllBytes("$HomeDir\claude$Number.ico", $out.ToArray())
+    [System.IO.File]::WriteAllBytes("$HomeDir\ikon$Number.ico", $out.ToArray())
+    # Nama lama tetap diisi kalau ada, karena shortcut yang sudah di-pin di taskbar masih memakainya.
+    if (Test-Path "$HomeDir\claude$Number.ico") { Copy-Item "$HomeDir\ikon$Number.ico" "$HomeDir\claude$Number.ico" }
 }
 
 function Build-Helper {
@@ -414,7 +445,7 @@ function Build-Helper {
     $p.GenerateExecutable = $true
     $p.OutputAssembly = $Exe
     $p.CompilerOptions = '/target:winexe /optimize+'
-    if (Test-Path "$HomeDir\claude2.ico") { $p.CompilerOptions += " /win32icon:`"$HomeDir\claude2.ico`"" }
+    if (Test-Path "$HomeDir\ikon2.ico") { $p.CompilerOptions += " /win32icon:`"$HomeDir\ikon2.ico`"" }
     [void]$p.ReferencedAssemblies.AddRange(@('System.dll', 'System.Core.dll', 'System.Windows.Forms.dll'))
     $code = if ($ShareCode) { $Source.Replace('Bersama = false', 'Bersama = true') } else { $Source }
     $r = (New-Object Microsoft.CSharp.CSharpCodeProvider).CompileAssemblyFromSource($p, $code)
@@ -454,7 +485,7 @@ function Install-Shortcut([string]$Number, [string]$Target, [string]$Arguments) 
     $lnk.Arguments = $Arguments
     $lnk.WorkingDirectory = '%USERPROFILE%'
     $lnk.WindowStyle = $(if ($Target -like '*cmd.exe') { 7 } else { 1 })
-    if (Test-Path "$HomeDir\claude$Number.ico") { $lnk.IconLocation = "%USERPROFILE%\Claude2\claude$Number.ico,0" }
+    if (Test-Path "$HomeDir\ikon$Number.ico") { $lnk.IconLocation = "%USERPROFILE%\Claude2\ikon$Number.ico,0" }
     $lnk.Save()
     Copy-Item $tmp "$Desktop\Claude $Number.lnk" -Force
     Remove-Item $tmp
@@ -471,7 +502,9 @@ switch ($Action) {
         }
         New-Item -ItemType Directory -Force -Path $HomeDir | Out-Null
         Stop-Helper
-        foreach ($n in 1, 2) { try { Write-Icon $n } catch { Write-Output "Catatan: ikon khusus gagal dibuat, pakai ikon bawaan. $_" } }
+        $logo = $null
+        try { $logo = Get-ClaudeLogo } catch { Write-Output "Catatan: logo Claude tidak terbaca, jadi Claude 2 memakai ikon angka 2. $_" }
+        foreach ($n in 1, 2) { try { Write-Icon $n $(if ($n -eq 2) { $logo }) } catch { Write-Output "Catatan: ikon khusus gagal dibuat, pakai ikon bawaan. $_" } }
 
         foreach ($n in 1, 2) { Install-Shortcut $n '%USERPROFILE%\Claude2\claude2.exe' $n }
         $status = -1
@@ -520,7 +553,7 @@ switch ($Action) {
     }
     'Uninstall' {
         Remove-Helper
-        Remove-Item "$Desktop\Claude [12].lnk", "$HomeDir\claude[12].ico" -ErrorAction SilentlyContinue
+        Remove-Item "$Desktop\Claude [12].lnk", "$HomeDir\claude[12].ico", "$HomeDir\ikon[12].ico" -ErrorAction SilentlyContinue
         Write-Output 'OK: launcher dihapus. Data akun kedua masih ada di:'
         Write-Output "  $DataDir"
         Write-Output "  $CodeDir"
