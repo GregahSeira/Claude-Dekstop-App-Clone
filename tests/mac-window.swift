@@ -2,7 +2,7 @@
 import AppKit
 
 let a = CommandLine.arguments
-let pid = a.count > 2 ? pid_t(a[2])! : 0
+let pid = a.count > 2 ? pid_t(a[2]) ?? 0 : 0
 let app = NSRunningApplication(processIdentifier: pid)
 
 func axWindows() -> [AXUIElement] {
@@ -11,15 +11,22 @@ func axWindows() -> [AXUIElement] {
     return v as? [AXUIElement] ?? []
 }
 
+func windows() -> [[String: Any]] {
+    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as! [[String: Any]]
+    return all.filter {
+        $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0 && bounds($0).height > 100
+    }
+}
+
+func bounds(_ w: [String: Any]) -> CGRect {
+    CGRect(dictionaryRepresentation: w[kCGWindowBounds as String] as! CFDictionary) ?? .zero
+}
+
 switch a[1] {
 case "front":
     print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1)
 case "count":
-    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as! [[String: Any]]
-    print(all.filter {
-        $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0
-            && (($0[kCGWindowBounds as String] as? [String: Any])?["Height"] as? Double ?? 0) > 100
-    }.count)
+    print(windows().count)
 case "activate":
     print(app?.activate(options: [.activateAllWindows]) ?? false)
 case "hide":
@@ -32,7 +39,9 @@ case "close":
         if let b = b { print("close rc=\(AXUIElementPerformAction(b as! AXUIElement, kAXPressAction as CFString).rawValue)") }
     }
 case "click":
-    let p = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
+    // Klik di dalam jendela, posisi dalam pecahan lebar dan tinggi.
+    let b = bounds(windows()[0])
+    let p = CGPoint(x: b.minX + b.width * Double(a[3])!, y: b.minY + b.height * Double(a[4])!)
     for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
         CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
         usleep(80000)

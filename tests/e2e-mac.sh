@@ -13,6 +13,8 @@ OUT="$PWD/out"; mkdir -p "$OUT"
 ok=0; bad=0
 
 h() { echo; echo "######## $*"; }
+hasil() { echo; echo "HASIL: $ok lulus, $bad gagal"; [ "$bad" = 0 ]; }
+berhenti_kalau_gagal() { [ "$bad" = 0 ] || { shot gagal; hasil; exit 1; }; }   # sisa uji tidak ada artinya
 check() { local name=$1; shift; if "$@"; then echo "LULUS  $name"; ok=$((ok + 1)); else echo "GAGAL  $name"; bad=$((bad + 1)); fi; }
 wait_for() { local n=$1; shift; while [ "$n" -gt 0 ]; do "$@" && return 0; sleep 1; n=$((n - 1)); done; return 1; }
 shot() { screencapture -x "$OUT/$1.png"; }
@@ -25,7 +27,7 @@ di_depan() { [ "$("$W" front)" = "$1" ]; }
 tampil() { [ "$("$W" count "$1")" -ge 1 ]; }
 sembunyi() { [ "$("$W" count "$1")" = 0 ]; }
 env_ada() { grep -q "^$2" <<<"$(ps eww -o command= -p "$1" | tr " " "\n")"; }
-env_tidak_ada() { ! env_ada "$@"; }
+env_tidak_ada() { env_ada "$1" HOME= && ! env_ada "$@"; }   # gagal kalau prosesnya tidak ada
 ada() { [ -e "$1" ]; }
 tidak_ada() { [ ! -e "$1" ]; }
 tutup_semua() { local p; for p in $(procs | cut -f1); do kill "$p" 2>/dev/null; done; wait_for 20 kosong; }
@@ -49,6 +51,7 @@ check "install lewat curl, seperti di README" ada "$APP/Contents/Resources/launc
 check "install ulang berhasil" bash mac/claude2.sh install
 check "tanda tangan Claude 1 valid" codesign -v "$APP1"
 check "tanda tangan Claude 2 valid" codesign -v "$APP"
+berhenti_kalau_gagal
 check "ikon bawaan sudah dibuang" tidak_ada "$APP/Contents/Resources/Assets.car"
 "$W" icon "$APP" "$OUT/ikon2.png"; "$W" icon "$APP1" "$OUT/ikon1.png"
 
@@ -56,9 +59,10 @@ h "buka dua app"
 buka_biasa; check "app utama jalan" wait_for 40 n_utama 1; sleep 8
 export CLAUDE_BOCOR=1 ELECTRON_BOCOR=1
 buka_kedua; check "Claude 2 jalan" wait_for 40 n_kedua 1; sleep 10
+berhenti_kalau_gagal
 U=$(utama); K=$(kedua); procs
 check "app utama tetap jalan" n_utama 1
-check "folder data terpisah" ada "$SUP/Claude-2/Local State"
+check "folder data terpisah" wait_for 30 ada "$SUP/Claude-2/Local State"
 check "ID instalasi beda" bash -c '! cmp -s "$1/Claude/ant-did" "$1/Claude-2/ant-did"' _ "$SUP"
 check "CLAUDE_CONFIG_DIR terpasang" env_ada "$K" "CLAUDE_CONFIG_DIR=$HOME/.claude-2"
 check "app utama tidak kena CLAUDE_CONFIG_DIR" env_tidak_ada "$U" CLAUDE_CONFIG_DIR
@@ -97,12 +101,12 @@ check "klik cepat tetap satu proses" n_kedua 1
 buka_biasa; sleep 6; echo "catatan: ikon Claude biasa membuka akun utama? $(utama | grep -c .) (0 = malah memunculkan Claude 2)"
 buka_utama; check "Claude 1 tetap bisa membuka akun utama" wait_for 30 n_utama 1; sleep 6; U=$(utama); K=$(kedua); procs
 check "Claude 2 masih jalan" n_kedua 1
-check "data Claude 2 tetap sama" [ "$(cat "$SUP/Claude-2/ant-did")" = "$ID2" ]
+check "data Claude 2 tetap sama" [ "$(cat "$SUP/Claude-2/ant-did")" = "${ID2:-kosong}" ]
 buka_kedua; check "pindah ke Claude 2" wait_for 6 di_depan "$K"
 buka_utama; check "pindah ke Claude 1" wait_for 6 di_depan "$U"; shot 3-restart
 
 h "halaman login"
-"$W" click 512 563; sleep 6; shot 4-login
+buka_kedua; sleep 2; "$W" click "$K" 0.5 0.887; sleep 6; shot 4-login
 
 h "berbagi setelan Claude Code"
 tutup_semua; CLAUDE2_SHARE_CODE=1 bash mac/claude2.sh install; buka_kedua; wait_for 30 n_kedua 1; sleep 3
@@ -117,5 +121,4 @@ tutup_semua
 
 h "catatan log"; grep -hE 'OneProcess|second-instance|another instance|already running' "$HOME/Library/Logs/Claude/main.log" | cut -c1-200 | sort -k3 | uniq -c -f2 | head -20
 cp "$HOME/Library/Logs/Claude/main.log" "$OUT/main.log"
-echo; echo "HASIL: $ok lulus, $bad gagal"
-[ "$bad" = 0 ]
+hasil

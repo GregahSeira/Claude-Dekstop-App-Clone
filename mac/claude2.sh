@@ -94,8 +94,8 @@ if runningPid is not "" then
 	set pid to runningPid as integer
 	set descriptor to current application's NSAppleEventDescriptor
 	set target to descriptor's descriptorWithProcessIdentifier:pid
-	set reopen to descriptor's appleEventWithEventClass:1634039412 eventID:1918988400 targetDescriptor:target returnID:(-1) transactionID:0
-	reopen's sendEventWithOptions:1 |timeout|:5 |error|:(missing value)
+	set reopenEvent to descriptor's appleEventWithEventClass:1634039412 eventID:1918988400 targetDescriptor:target returnID:(-1) transactionID:0
+	reopenEvent's sendEventWithOptions:1 |timeout|:5 |error|:(missing value)
 	set claude to current application's NSRunningApplication's runningApplicationWithProcessIdentifier:pid
 	claude's activateWithOptions:3
 end if
