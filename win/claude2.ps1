@@ -1,4 +1,5 @@
-# Claude 2 untuk Windows: shortcut untuk membuka app Claude resmi dengan akun kedua.
+# Claude 2 untuk Windows: shortcut untuk membuka app Claude resmi dengan dua akun.
+# "Claude 1" = akun utama, "Claude 2" = akun kedua dengan folder data sendiri.
 # App resmi tidak disalin atau diubah. Jalan di PowerShell 5.1 bawaan Windows.
 # Isi file ini sengaja ASCII saja, supaya tidak rusak di PowerShell 5.1.
 #
@@ -16,8 +17,7 @@ $ErrorActionPreference = 'Stop'
 $HomeDir = Join-Path $env:USERPROFILE 'Claude2'
 $DataDir = Join-Path $HomeDir 'claude2-data'
 $CodeDir = Join-Path $env:USERPROFILE '.claude-2'
-$Icon = Join-Path $HomeDir 'claude2.ico'
-$Shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude 2.lnk'
+$Desktop = [Environment]::GetFolderPath('Desktop')
 
 function Find-Claude {
     # Perintah resmi paket Claude, lalu instalan .exe lama. Lokasi keduanya tetap walau app di-update.
@@ -27,8 +27,8 @@ function Find-Claude {
     }
 }
 
-function Write-Icon {
-    # Ikon angka 2, supaya shortcut tidak tertukar dengan Claude utama.
+function Write-Icon([string]$Number) {
+    # Ikon angka, supaya dua shortcut ini tidak tertukar.
     Add-Type -AssemblyName System.Drawing
     $sizes = 256, 64, 48, 32, 16
     $images = foreach ($n in $sizes) {
@@ -49,7 +49,7 @@ function Write-Icon {
         $fmt = New-Object System.Drawing.StringFormat
         $fmt.Alignment = 'Center'
         $fmt.LineAlignment = 'Center'
-        $g.DrawString('2', $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 0, 0, $n, $n), $fmt)
+        $g.DrawString($Number, $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 0, 0, $n, $n), $fmt)
         $g.Dispose()
         $ms = New-Object System.IO.MemoryStream
         $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
@@ -68,7 +68,18 @@ function Write-Icon {
         $offset += $images[$i].Length
     }
     foreach ($img in $images) { $w.Write([byte[]]$img) }
-    [System.IO.File]::WriteAllBytes($Icon, $out.ToArray())
+    [System.IO.File]::WriteAllBytes("$HomeDir\claude$Number.ico", $out.ToArray())
+}
+
+function Install-Shortcut([string]$Number, [string]$Command) {
+    $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$Desktop\Claude $Number.lnk")
+    $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
+    $lnk.Arguments = '/d /s /c "' + $Command + '"'
+    $lnk.WorkingDirectory = '%USERPROFILE%'
+    $lnk.WindowStyle = 7
+    try { Write-Icon $Number; $lnk.IconLocation = "%USERPROFILE%\Claude2\claude$Number.ico,0" } catch { Write-Output "Catatan: ikon khusus gagal dibuat, pakai ikon bawaan. $_" }
+    $lnk.Save()
+    Write-Output "OK: $Desktop\Claude $Number.lnk"
 }
 
 switch ($Action) {
@@ -82,16 +93,11 @@ switch ($Action) {
         }
         New-Item -ItemType Directory -Force -Path $HomeDir | Out-Null
         # %...% dibiarkan apa adanya: cmd yang mengisinya saat shortcut diklik.
+        $start = 'start "" "' + $claude + '"'
         $set = if ($ShareCode) { '' } else { 'set "CLAUDE_CONFIG_DIR=%USERPROFILE%\.claude-2"& ' }
-        $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
-        $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
-        $lnk.Arguments = '/d /s /c "' + $set + 'start "" "' + $claude + '" "--user-data-dir=%USERPROFILE%\Claude2\claude2-data""'
-        $lnk.WorkingDirectory = '%USERPROFILE%'
-        $lnk.WindowStyle = 7
-        $lnk.Description = 'Claude dengan akun kedua'
-        try { Write-Icon; $lnk.IconLocation = '%USERPROFILE%\Claude2\claude2.ico,0' } catch { Write-Output "Catatan: ikon khusus gagal dibuat, pakai ikon bawaan. $_" }
-        $lnk.Save()
-        Write-Output "OK: shortcut ada di $Shortcut"
+        # Kalau Claude 2 dibuka duluan, ikon Claude di taskbar memunculkan Claude 2. Claude 1 selalu membuka akun utama.
+        Install-Shortcut 1 $start
+        Install-Shortcut 2 ($set + $start + ' "--user-data-dir=%USERPROFILE%\Claude2\claude2-data"')
     }
     'Doctor' {
         $pkg = Get-AppxPackage -Name Claude
@@ -103,14 +109,12 @@ switch ($Action) {
         Write-Output "Versi Windows: $([Environment]::OSVersion.Version)"
         Write-Output "Versi Claude: $(if ($pkg) { $pkg.Version } else { 'bukan paket MSIX' })"
         Write-Output "Lokasi Claude: $(if ($claude) { $claude } else { 'tidak ketemu' })"
-        Write-Output "Launcher: $(if (Test-Path -LiteralPath $Shortcut) { 'ada' } else { 'tidak ada' })"
+        Write-Output "Launcher: $(@(Get-ChildItem "$Desktop\Claude [12].lnk").Count) dari 2"
         Write-Output "Folder data: $(if (Test-Path -LiteralPath $DataDir) { 'ada' } else { 'belum ada' })"
         Write-Output "Proses Claude 2: $($main.Count)"
     }
     'Uninstall' {
-        foreach ($f in $Shortcut, $Icon) {
-            if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f }
-        }
+        Remove-Item "$Desktop\Claude [12].lnk", "$HomeDir\claude[12].ico"
         Write-Output 'OK: launcher dihapus. Data akun kedua masih ada di:'
         Write-Output "  $DataDir"
         Write-Output "  $CodeDir"

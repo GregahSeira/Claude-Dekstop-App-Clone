@@ -10,7 +10,8 @@ $Data = "$env:USERPROFILE\Claude2\claude2-data"
 $Lama = $env:CLAUDE_VARIAN -eq "exe"   # instalan .exe lama, yang masih dipasang winget
 $ExeLama = "$env:LOCALAPPDATA\AnthropicClaude\claude.exe"
 $DataUtama = if ($Lama) { "$env:APPDATA\Claude" } else { "$env:LOCALAPPDATA\Claude-Data\claude_pzs8sxrjxfjjc" }
-$Lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude 2.lnk'
+$Desktop = [Environment]::GetFolderPath('Desktop')
+$Lnk1 = "$Desktop\Claude 1.lnk"; $Lnk = "$Desktop\Claude 2.lnk"
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @'
@@ -56,7 +57,9 @@ function Show { Procs | ForEach-Object { "  $($_.ProcessId)  $($_.CommandLine)" 
 function Shot($n) { $b = [Windows.Forms.SystemInformation]::VirtualScreen; $m = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $m.Save("$PWD\out\$n.png") }
 function Depan { $f = [W]::Front(); "  depan=$f $((Get-Process -Id $f -ErrorAction SilentlyContinue).Name)" }
 function OpenMain { if ($Lama) { Start-Process $ExeLama } else { Start-Process 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' } }
-function OpenTwo { explorer.exe $Lnk }   # sama seperti dibuka dari Explorer
+function OpenOne { explorer.exe $Lnk1 }   # sama seperti dibuka dari Explorer
+function OpenTwo { explorer.exe $Lnk }
+function Terpasang { (Test-Path $Lnk1) -and (Test-Path $Lnk) }
 function KlikDuaKali {
     # Klik ganda sungguhan pada ikon di desktop.
     (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
@@ -87,18 +90,18 @@ if ($Lama) {
 
 Title 'pasang launcher dengan perintah di README'
 $cmd = "powershell -ExecutionPolicy Bypass -c `"irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/win/claude2.ps1 | iex`""
-Invoke-Expression $cmd; Check 'install dari PowerShell berhasil' { $LASTEXITCODE -eq 0 -and (Test-Path $Lnk) }
-Remove-Item $Lnk; Set-Content "$env:TEMP\pasang.cmd" $cmd -Encoding ascii; cmd /c "$env:TEMP\pasang.cmd"
-Check 'install dari CMD berhasil' { $LASTEXITCODE -eq 0 -and (Test-Path $Lnk) }
+Invoke-Expression $cmd; Check 'install dari PowerShell berhasil' { $LASTEXITCODE -eq 0 -and (Terpasang) }
+Remove-Item $Lnk1, $Lnk; Set-Content "$env:TEMP\pasang.cmd" $cmd -Encoding ascii; cmd /c "$env:TEMP\pasang.cmd"
+Check 'install dari CMD berhasil' { $LASTEXITCODE -eq 0 -and (Terpasang) }
 if (-not $Lama) {
     # Seperti dipasang lewat tab Code: berjalan di dalam paket Claude, tempat tulisan ke AppData dialihkan.
-    Remove-Item $Lnk, "$env:USERPROFILE\Claude2" -Recurse
+    Remove-Item $Lnk1, $Lnk, "$env:USERPROFILE\Claude2" -Recurse
     Invoke-CommandInDesktopPackage -PackageFamilyName Claude_pzs8sxrjxfjjc -AppId Claude -Command powershell.exe -Args "-ExecutionPolicy Bypass -File `"$PWD\win\claude2.ps1`""
-    Check 'install dari dalam app Claude terlihat di luar' { (Test-Path $Lnk) -and (Test-Path "$env:USERPROFILE\Claude2\claude2.ico") } 30
+    Check 'install dari dalam app Claude terlihat di luar' { (Terpasang) -and (Test-Path "$env:USERPROFILE\Claude2\claude2.ico") } 30
 }
-Check 'ikon dibuat' { (Get-Item "$env:USERPROFILE\Claude2\claude2.ico").Length -gt 1000 }
+Check 'ikon dibuat' { @(Get-ChildItem "$env:USERPROFILE\Claude2\claude[12].ico" | Where-Object Length -gt 1000).Count -eq 2 }
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk); "  $($s.TargetPath) $($s.Arguments) | $($s.IconLocation)"
-Copy-Item "$env:USERPROFILE\Claude2\claude2.ico" out
+Copy-Item "$env:USERPROFILE\Claude2\*.ico" out
 
 Title 'buka dua app'
 OpenMain; Check 'app utama jalan' { (Utama).Count -eq 1 } 40; Start-Sleep 8
@@ -111,27 +114,32 @@ Check 'CLAUDE_CONFIG_DIR terpasang' { [W]::Env($K) -contains "CLAUDE_CONFIG_DIR=
 Check 'app utama tidak kena CLAUDE_CONFIG_DIR' { $e = [W]::Env($U); ($e -notcontains 'OPENFAIL') -and -not ($e -match '^CLAUDE_CONFIG_DIR=') }
 Check 'Claude 2 punya jendela' { [W]::Wins($K).Count -ge 1 } 20
 Depan; "  utama=$U kedua=$K"; Shot '1-dua-app'
-$ID2 = Get-Content "$Data\ant-did"
+$ID1 = Get-Content "$DataUtama\ant-did"; $ID2 = Get-Content "$Data\ant-did"
 Script2 win\claude2.ps1 -Action Doctor
 
-Title 'klik launcher berulang'
-OpenMain; Start-Sleep 5; Depan
-OpenTwo; Start-Sleep 6; Check 'klik ulang memunculkan Claude 2' { [W]::Front() -eq $K } 5; Depan
-OpenTwo; OpenTwo; Start-Sleep 1; OpenTwo; Start-Sleep 8; Check 'tetap satu proses' { (Kedua).Count -eq 1 } 15; Show
+Title 'pindah akun lewat shortcut'
+OpenOne; Check 'Claude 1 memunculkan akun utama' { [W]::Front() -eq $U } 15; Depan
+OpenTwo; Check 'Claude 2 memunculkan akun kedua' { [W]::Front() -eq $K } 15; Depan
+OpenTwo; OpenTwo; Start-Sleep 1; OpenTwo; OpenOne; OpenOne; Start-Sleep 8; Show
+Check 'klik berulang tetap satu proses per akun' { (Utama).Count -eq 1 -and (Kedua).Count -eq 1 } 15
 
 Title 'klik ganda di desktop'
 KlikDuaKali; Check 'klik ganda memunculkan Claude 2' { [W]::Front() -eq $K } 10; Depan; Shot '2-klik-ganda'
 Check 'masih satu proses' { (Kedua).Count -eq 1 } 15
 
-Title 'jendela ditutup'
-[W]::Close($K); Start-Sleep 4; "  jendela=$([W]::Wins($K).Count) proses=$((Kedua).Count)"; 
-OpenTwo; Check 'muncul lagi setelah ditutup' { $p = Kedua; $p.Count -eq 1 -and [W]::Wins($p[0]).Count -ge 1 } 15
+foreach ($akun in 'Utama', 'Kedua') {
+    Title "jendela ditutup: $akun"
+    [W]::Close((& $akun)[0]); Start-Sleep 4; "  jendela=$([W]::Wins((& $akun)[0]).Count) proses=$(@(& $akun).Count)"
+    if ($akun -eq 'Utama') { OpenOne } else { OpenTwo }
+    Check 'muncul lagi setelah ditutup' { $p = @(& $akun); $p.Count -eq 1 -and [W]::Wins($p[0]).Count -ge 1 } 15
+}
 
 Title 'tutup total, buka lagi (Claude 2 dulu)'
 CloseAll; OpenTwo; Check 'Claude 2 jalan sendiri' { (Kedua).Count -eq 1 } 30; Start-Sleep 6
-OpenMain; Start-Sleep 12; Show
-Check 'dua app jalan setelah restart' { (Kedua).Count -eq 1 -and (Utama).Count -eq 1 }
-Check 'data Claude 2 tetap sama' { (Get-Content "$Data\ant-did") -eq $ID2 }
+OpenOne; Check 'Claude 1 membuka akun utama' { (Utama).Count -eq 1 } 30; Start-Sleep 8
+OpenMain; Start-Sleep 6; Show   # ikon Claude biasa harus memakai proses dan data yang sama dengan Claude 1
+Check 'dua app jalan setelah restart' { (Kedua).Count -eq 1 -and (Utama).Count -eq 1 } 15
+Check 'data tiap akun tetap sama' { $ID1 -and $ID2 -and (Get-Content "$DataUtama\ant-did") -eq $ID1 -and (Get-Content "$Data\ant-did") -eq $ID2 }
 
 Title 'halaman login'
 OpenTwo; Start-Sleep 4; [W]::Click(512, 591); Start-Sleep 6; Shot '3-login'
@@ -151,8 +159,8 @@ Check 'data tertulis di folder itu' { Test-Path -LiteralPath "$aneh\Claude2\clau
 
 Title 'copot'
 Script2 win\claude2.ps1 -Action Uninstall
-Check 'shortcut hilang' { -not (Test-Path $Lnk) }
-Check 'ikon hilang' { -not (Test-Path "$env:USERPROFILE\Claude2\claude2.ico") }
+Check 'shortcut hilang' { -not (Test-Path "$Desktop\Claude [12].lnk") }
+Check 'ikon hilang' { -not (Test-Path "$env:USERPROFILE\Claude2\*.ico") }
 Check 'data akun kedua tidak dihapus' { Test-Path "$Data\Local State" }
 CloseAll
 
