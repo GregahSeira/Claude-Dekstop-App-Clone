@@ -24,6 +24,7 @@ kedua() { procs | grep -- "--user-data-dir=$SUP/Claude-2" | cut -f1; }
 n_utama() { [ "$(utama | grep -c .)" = "$1" ]; }
 n_kedua() { [ "$(kedua | grep -c .)" = "$1" ]; }
 kedua_baru() { [ -n "$(kedua)" ] && [ "$(kedua)" != "$1" ]; }
+launcher_selesai() { ! pgrep -f 'Claude [12]\.app/Contents/MacOS/'; }   # jendela pesan error bikin launcher tetap jalan
 di_depan() { [ "$("$W" front)" = "$1" ]; }
 tampil() { [ "$("$W" count "$1")" -ge 1 ]; }
 sembunyi() { [ "$("$W" count "$1")" = 0 ]; }
@@ -108,11 +109,12 @@ buka_utama; check "pindah ke Claude 1" wait_for 15 di_depan "$U"
 buka_kedua; check "pindah ke Claude 2" wait_for 15 di_depan "$K"; shot 3-restart
 
 h "keluar dari Claude 2, lalu langsung diklik lagi"
-for n in 1 2 3; do
-  kill "$K"; buka_kedua; check "terbuka lagi ($n)" wait_for 20 kedua_baru "$K"; K=$(kedua)
-  wait_for 20 tampil "$K"; sleep 5
+for jeda in 0 0.3 0.6 1 1.5; do
+  kill "$K"; sleep $jeda; buka_kedua; check "terbuka lagi, diklik $jeda dtk setelah keluar" wait_for 15 kedua_baru "$K"
+  sleep 5; K=$(kedua); check "satu proses" n_kedua 1
 done
 check "akun utama tidak ikut tertutup" n_utama 1
+check "tidak ada launcher yang tersangkut" launcher_selesai
 
 h "halaman login"
 buka_kedua; sleep 2; "$W" click "$K" 0.5 0.887; sleep 6; shot 4-login

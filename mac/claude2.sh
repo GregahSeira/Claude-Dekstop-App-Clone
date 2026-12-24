@@ -38,7 +38,15 @@ running() {
 if [ "${1:-}" = running ]; then running; exit 0; fi
 
 pid=$(running | /usr/bin/head -n 1)
-if [ -n "$pid" ]; then echo "$pid"; exit 0; fi
+if [ -n "$pid" ]; then
+  echo "$pid"
+  # Akun itu bisa saja sedang proses keluar. Kalau prosesnya hilang sesaat lagi, ulangi klik ini.
+  for _ in 1 2 3 4; do
+    /bin/sleep 0.5
+    [ -n "$(running)" ] || /usr/bin/open "${0%/Contents/*}"
+  done >/dev/null 2>&1 &
+  exit 0
+fi
 
 # Jangan wariskan variabel dari sesi Claude lain kalau launcher dibuka lewat terminal.
 for v in $(compgen -e | /usr/bin/grep -E '^(CLAUDE|ANTHROPIC|ELECTRON)'); do unset "$v"; done
@@ -91,13 +99,15 @@ use scripting additions
 set launcher to (POSIX path of (path to me)) & "Contents/Resources/launch.sh"
 set runningPid to do shell script "/bin/bash " & quoted form of launcher
 if runningPid is not "" then
-	set pid to runningPid as integer
-	set descriptor to current application's NSAppleEventDescriptor
-	set target to descriptor's descriptorWithProcessIdentifier:pid
-	set reopenEvent to descriptor's appleEventWithEventClass:1634039412 eventID:1918988400 targetDescriptor:target returnID:(-1) transactionID:0
-	reopenEvent's sendEventWithOptions:1 |timeout|:5 |error|:(missing value)
-	set claude to current application's NSRunningApplication's runningApplicationWithProcessIdentifier:pid
-	claude's activateWithOptions:3
+	try -- prosesnya bisa saja baru saja tertutup
+		set pid to runningPid as integer
+		set descriptor to current application's NSAppleEventDescriptor
+		set target to descriptor's descriptorWithProcessIdentifier:pid
+		set reopenEvent to descriptor's appleEventWithEventClass:1634039412 eventID:1918988400 targetDescriptor:target returnID:(-1) transactionID:0
+		reopenEvent's sendEventWithOptions:1 |timeout|:5 |error|:(missing value)
+		set claude to current application's NSRunningApplication's runningApplicationWithProcessIdentifier:pid
+		claude's activateWithOptions:3
+	end try
 end if
 EOF
 }
