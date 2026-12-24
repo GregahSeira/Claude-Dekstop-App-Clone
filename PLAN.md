@@ -25,13 +25,13 @@ Plan awal baru teruji di Linux. Di macOS dan Windows asli, beberapa asumsinya sa
 
 ## Bukti uji
 
-Diuji otomatis dengan app Claude resmi, tanpa login, lewat GitHub Actions (`Uji Windows` dan `Uji macOS`).
+Diuji otomatis dengan app Claude resmi, tanpa login, lewat GitHub Actions ([Windows](https://github.com/GregahSeira/Claude-Dekstop-App-Clone/actions/runs/51532748472), [macOS](https://github.com/GregahSeira/Claude-Dekstop-App-Clone/actions/runs/51563494678)).
 
 | Sistem | Hasil |
 |---|---|
-| macOS 27, Apple silicon | 43 lulus, 0 gagal (versi sebelumnya, versi terbaru sedang diuji) |
-| macOS 26, Apple silicon | 43 lulus, 0 gagal (versi sebelumnya, versi terbaru sedang diuji) |
-| macOS 15, Intel | 58 lulus, 0 gagal |
+| macOS 27, Apple silicon | 60 lulus, 0 gagal |
+| macOS 26, Apple silicon | 60 lulus, 0 gagal |
+| macOS 15, Intel | 60 lulus, 0 gagal |
 | Windows 11, ARM | 34 lulus, 0 gagal |
 | Windows Server 2025 | 34 lulus, 0 gagal |
 | Windows Server 2022 | 34 lulus, 0 gagal |
