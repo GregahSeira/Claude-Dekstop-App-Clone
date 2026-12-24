@@ -81,12 +81,12 @@ function Terpasang { (Test-Path $Lnk1) -and (Test-Path $Lnk) }
 function KlikDuaKali {
     # Klik ganda sungguhan pada ikon di desktop.
     (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-    # Jendela dan tombol taskbar-nya juga bernama "Claude 2". Yang dicari cuma ikon di desktop.
+    # Jendelanya juga bernama "Claude 2", jadi yang dicari cuma isi desktop.
     $nama = New-Object Windows.Automation.PropertyCondition ($AE::NameProperty), 'Claude 2'
-    $jenis = New-Object Windows.Automation.PropertyCondition ($AE::ControlTypeProperty), ([Windows.Automation.ControlType]::ListItem)
-    $ikon = $AE::RootElement.FindFirst('Descendants', (New-Object Windows.Automation.AndCondition $nama, $jenis))
-    $p = $ikon.GetClickablePoint(); "  ikon di $($p.X),$($p.Y)"
-    [W]::Click($p.X, $p.Y); [W]::Click($p.X, $p.Y)
+    $ikon = @(foreach ($e in $AE::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.ClassName -in 'Progman', 'WorkerW') { $e.FindAll('Descendants', $nama) } })
+    $ikon | ForEach-Object { "  ikon: $($_.Current.ControlType.ProgrammaticName) $($_.Current.BoundingRectangle)" }
+    $r = $ikon[0].Current.BoundingRectangle; $x = $r.X + $r.Width / 2; $y = $r.Y + $r.Height / 2
+    [W]::Click($x, $y); [W]::Click($x, $y)
 }
 $AE = [Windows.Automation.AutomationElement]
 function Isi($e) { @($e.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) }
@@ -131,6 +131,14 @@ if ($Lama) {
 }
 "  $((Get-AppxPackage -Name Claude).PackageFullName)"
 
+if ($Bagian -ne 'tautan') {
+Title 'versi pertama masih terpasang, dua app sedang terbuka'
+curl.exe -fsSL -o lama.ps1 "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/78e76a8/win/claude2.ps1"; Script2 lama.ps1
+OpenMain; Check 'app utama jalan' { (Utama).Count -eq 1 } 40; Start-Sleep 5
+OpenTwo; Check 'Claude 2 jalan' { (Kedua).Count -eq 1 -and [W]::Wins((Kedua)[0]).Count -ge 1 } 40; Start-Sleep 5; Taskbar
+Check 'tombol taskbar masih digabung' { -not (Terpisah) }
+}
+
 Title 'pasang launcher dengan perintah di README'
 $cmd = "powershell -ExecutionPolicy Bypass -c `"irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/$($Skrip -replace '\\', '/') | iex`""
 # Pertama kali, Windows bertanya app untuk tautan claude, kecuali di instalan .exe lama. Uji ini mengklik jawabannya seperti pemakai.
@@ -139,6 +147,7 @@ $p = Start-Process "$env:TEMP\pasang.cmd" -PassThru -WindowStyle Hidden -Redirec
 if (-not $Lama) { Pilih }; [void]$p.WaitForExit(90000); Get-Content out\pasang.txt
 Check 'install dari CMD berhasil' { $p.ExitCode -eq 0 -and (Terpasang) }
 Check 'tautan claude diarahkan ke launcher' { [W]::Handler() -eq 'Claude2.Tautan' -and (Get-Content out\pasang.txt) -match '^OK: tautan' }
+if ($Bagian -ne 'tautan') { Check 'Claude 2 yang sedang terbuka langsung punya tombol sendiri' { Terpisah } 15; Taskbar; Shot '0-setelah-pasang'; CloseAll }
 Remove-Item $Lnk1, $Lnk, $LnkStart; Invoke-Expression $cmd
 Check 'install dari PowerShell berhasil, tanpa bertanya lagi' { $LASTEXITCODE -eq 0 -and (Terpasang) }
 if (-not $Lama -and $Bagian -ne 'tautan') {
@@ -188,6 +197,9 @@ foreach ($akun in 'Utama', 'Kedua') {
 
 Title 'halaman login'
 OpenTwo; Start-Sleep 4; [W]::Click(512, 591); Start-Sleep 6; Shot '3-login'
+
+Title 'program bantu berhenti sendiri'
+CloseAll; Check 'program bantu berhenti setelah Claude 2 ditutup' { -not (Get-Process claude2 -ErrorAction SilentlyContinue) } 100
 }
 
 if ($Bagian -ne 'akun') {

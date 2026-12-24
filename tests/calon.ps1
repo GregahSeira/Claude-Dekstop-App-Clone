@@ -280,7 +280,8 @@ static class Claude2
         for (int i = 0; i < 240 && Terpilih() != 0; i++)
         {
             Thread.Sleep(500);
-            if (ditanya && i > 10 && Process.GetProcessesByName("OpenWith").Length == 0) break;
+            // Sudah memilih app lain, atau jendelanya ditutup tanpa memilih.
+            if (ditanya && (Pembuka() != "Undecided" || i > 10 && Process.GetProcessesByName("OpenWith").Length == 0)) break;
         }
         return Terpilih();
     }
@@ -440,7 +441,8 @@ switch ($Action) {
             $status = [Math]::Abs((Invoke-Helper 'pilih' 150))
         }
         if ($status -eq 0) { Write-Output 'OK: tautan login masuk ke Claude yang terakhir dipakai.' }
-        elseif ($status -gt 0) { Write-Output 'Catatan: tautan login belum diarahkan. Kalau nanti Windows bertanya, pilih "Claude 1 atau 2", lalu Always (Selalu).' }
+        elseif ($status -eq 4) { Write-Output 'Catatan: buka Claude 2 dari Desktop. Kalau nanti Windows bertanya aplikasi untuk tautan login, pilih "Claude 1 atau 2", lalu Always (Selalu).' }
+        elseif ($status -gt 0) { Write-Output 'Catatan: login lewat browser masih lari ke Claude biasa. Jalankan perintah ini sekali lagi, lalu pilih "Claude 1 atau 2" dan Always (Selalu).' }
     }
     'Doctor' {
         $pkg = Get-AppxPackage -Name Claude
