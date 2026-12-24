@@ -23,6 +23,7 @@ utama() { procs | grep -v -- --user-data-dir | cut -f1; }
 kedua() { procs | grep -- "--user-data-dir=$SUP/Claude-2" | cut -f1; }
 n_utama() { [ "$(utama | grep -c .)" = "$1" ]; }
 n_kedua() { [ "$(kedua | grep -c .)" = "$1" ]; }
+kedua_baru() { [ -n "$(kedua)" ] && [ "$(kedua)" != "$1" ]; }
 di_depan() { [ "$("$W" front)" = "$1" ]; }
 tampil() { [ "$("$W" count "$1")" -ge 1 ]; }
 sembunyi() { [ "$("$W" count "$1")" = 0 ]; }
@@ -88,8 +89,7 @@ for n in 1 2; do
 done
 
 h "tautan browser"
-buka_kedua; wait_for 15 di_depan "$K"; open "claude://claude.ai/new"
-check "masuk ke akun yang dibuka duluan" wait_for 15 di_depan "$U"
+open "claude://claude.ai/new"; check "masuk ke akun yang dibuka duluan" wait_for 15 di_depan "$U"
 
 h "tutup total, lalu Claude 2 dibuka duluan dengan klik cepat"
 tutup_semua; check "semua tertutup" kosong
@@ -100,8 +100,15 @@ buka_utama; check "Claude 1 tetap bisa membuka akun utama" wait_for 30 n_utama 1
 check "Claude 2 masih jalan" n_kedua 1
 open "claude://claude.ai/new"; check "tautan browser ikut masuk ke Claude 2, karena dibuka duluan" wait_for 15 di_depan "$K"
 check "data Claude 2 tetap sama" [ "$(cat "$SUP/Claude-2/ant-did")" = "${ID2:-kosong}" ]
-buka_kedua; check "pindah ke Claude 2" wait_for 15 di_depan "$K"
-buka_utama; check "pindah ke Claude 1" wait_for 15 di_depan "$U"; shot 3-restart
+buka_utama; check "pindah ke Claude 1" wait_for 15 di_depan "$U"
+buka_kedua; check "pindah ke Claude 2" wait_for 15 di_depan "$K"; shot 3-restart
+
+h "keluar dari Claude 2, lalu langsung diklik lagi"
+for n in 1 2 3; do
+  kill "$K"; buka_kedua; check "terbuka lagi ($n)" wait_for 20 kedua_baru "$K"; K=$(kedua)
+  wait_for 20 tampil "$K"; sleep 5
+done
+check "akun utama tidak ikut tertutup" n_utama 1
 
 h "halaman login"
 buka_kedua; sleep 2; "$W" click "$K" 0.5 0.887; sleep 6; shot 4-login
