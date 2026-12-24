@@ -1,0 +1,13 @@
+name: Coba proses anak macOS
+on:
+  push:
+    paths: ['tests/coba-anak-mac.sh', '.github/workflows/coba-anak.yml']
+permissions:
+  contents: read
+jobs:
+  coba:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash tests/coba-anak-mac.sh
