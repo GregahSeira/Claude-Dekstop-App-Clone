@@ -1,0 +1,31 @@
+name: Uji Windows
+on:
+  push:
+    paths: ['win/**', 'tests/e2e-win.ps1', '.github/workflows/uji-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: win-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  uji:
+    name: ${{ matrix.os }} ${{ matrix.varian }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+        varian: [msix]
+        include:
+          - { os: windows-2025, varian: exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CLAUDE_VARIAN: ${{ matrix.varian }}
+    steps:
+      - uses: actions/checkout@v5
+      - shell: powershell
+        run: .\tests\e2e-win.ps1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "bukti-${{ matrix.os }}-${{ matrix.varian }}", path: out, if-no-files-found: ignore, retention-days: 7 }

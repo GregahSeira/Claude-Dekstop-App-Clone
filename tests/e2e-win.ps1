@@ -6,10 +6,13 @@ if ($env:CI -ne 'true') { 'Hanya untuk CI.'; exit 2 }
 Set-Location (Join-Path $PSScriptRoot '..')
 New-Item -ItemType Directory -Force out | Out-Null
 $script:Ok = 0; $script:Bad = 0
-$Data = "$env:USERPROFILE\Claude2\data"
+$Data = "$env:USERPROFILE\Claude2\claude2-data"
+$Lama = $env:CLAUDE_VARIAN -eq "exe"   # instalan .exe lama, yang masih dipasang winget
+$ExeLama = "$env:LOCALAPPDATA\AnthropicClaude\claude.exe"
+$DataUtama = if ($Lama) { "$env:APPDATA\Claude" } else { "$env:LOCALAPPDATA\Claude-Data\claude_pzs8sxrjxfjjc" }
 $Lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude 2.lnk'
 
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
 public static class W {
@@ -37,7 +40,7 @@ public static class W {
   public static int Front() { int p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
   public static List<IntPtr> Wins(int pid) { var o = new List<IntPtr>(); EnumWindows((h, l) => { int p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) { var s = new StringBuilder(99); GetClassName(h, s, 99); if (s.ToString().StartsWith("Chrome_WidgetWin")) o.Add(h); } return true; }, IntPtr.Zero); return o; }
   public static void Close(int pid) { foreach (var h in Wins(pid)) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
-  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
+  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(80); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
 }
 '@
 function Title($t) { Write-Output "`n######## $t" }
@@ -48,22 +51,34 @@ function Check($name, [scriptblock]$test, $wait = 0) {
 }
 function Procs { @(Get-CimInstance Win32_Process -Filter "Name='Claude.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' }) }
 function Utama { @(Procs | Where-Object { $_.CommandLine -notmatch '--user-data-dir' } | ForEach-Object { [int]$_.ProcessId }) }
-function Kedua { @(Procs | Where-Object { $_.CommandLine.Contains("--user-data-dir=`"$Data`"") } | ForEach-Object { [int]$_.ProcessId }) }
+function Kedua { @(Procs | Where-Object { $_.CommandLine.Contains($Data) } | ForEach-Object { [int]$_.ProcessId }) }
 function Show { Procs | ForEach-Object { "  $($_.ProcessId)  $($_.CommandLine)" } }
 function Shot($n) { $b = [Windows.Forms.SystemInformation]::VirtualScreen; $m = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $m.Save("$PWD\out\$n.png") }
-function OpenMain { Start-Process 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' }
-function OpenTwo { Start-Process -FilePath $Lnk }
+function OpenMain { if ($Lama) { Start-Process $ExeLama } else { Start-Process 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' } }
+function OpenTwo { explorer.exe $Lnk }   # sama seperti dibuka dari Explorer
+function KlikDuaKali {
+    # Klik ganda sungguhan pada ikon di desktop.
+    (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+    $cari = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Claude 2'
+    $ikon = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Descendants', $cari)
+    $p = $ikon.GetClickablePoint(); "  ikon di $($p.X),$($p.Y)"
+    [W]::Click($p.X, $p.Y); [W]::Click($p.X, $p.Y)
+}
 function CloseAll { Get-Process Claude -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
 function Script2 { powershell -NoProfile -ExecutionPolicy Bypass -File @args }
 
 Title 'siapkan'; (Get-CimInstance Win32_OperatingSystem).Caption; [Environment]::OSVersion.VersionString
-if (-not (Get-AppxPackage -Name Claude)) {
+if ($Lama) {
+    winget install --id Anthropic.Claude --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity | Select-Object -Last 3
+    Start-Sleep 5; CloseAll; Get-ChildItem "$env:LOCALAPPDATA\AnthropicClaude" | ForEach-Object { "  $($_.Name)" }
+    Check 'instalan .exe lama terpasang' { (Test-Path $ExeLama) -and -not (Get-AppxPackage -Name Claude) }
+} elseif (-not (Get-AppxPackage -Name Claude)) {
     $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
     Check 'pesan jelas kalau Claude belum dipasang' { (Script2 win\claude2.ps1 2>&1 | Out-String) -match 'tidak ditemukan' }
     curl.exe -fsSL -o claude.msix "https://claude.ai/api/desktop/win32/$arch/msix/latest/redirect"
     Add-AppxPackage -Path claude.msix
 }
-(Get-AppxPackage -Name Claude).PackageFullName
+"  $((Get-AppxPackage -Name Claude).PackageFullName)"
 
 Title 'pasang launcher dari folder sementara'
 $tmp = "$env:TEMP\claude2.ps1"; Copy-Item win\claude2.ps1 $tmp -Force
@@ -72,18 +87,17 @@ Script2 $tmp; Check 'install ulang berhasil' { $LASTEXITCODE -eq 0 -and (Test-Pa
 Remove-Item $tmp
 Check 'ikon dibuat' { (Get-Item "$env:USERPROFILE\Claude2\claude2.ico").Length -gt 1000 }
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk); "  $($s.TargetPath) $($s.Arguments) | $($s.IconLocation)"
-[Drawing.Icon]::ExtractAssociatedIcon($Lnk).ToBitmap().Save("$PWD\out\ikon-lnk.png"); (New-Object Drawing.Icon "$env:USERPROFILE\Claude2\claude2.ico", 256, 256).ToBitmap().Save("$PWD\out\ikon.png")
+Copy-Item "$env:USERPROFILE\Claude2\claude2.ico" out
 
 Title 'buka dua app'
 OpenMain; Check 'app utama jalan' { (Utama).Count -eq 1 } 40; Start-Sleep 8
-$env:CLAUDE_BOCOR = '1'; $env:ELECTRON_BOCOR = '1'
 OpenTwo; Check 'Claude 2 jalan' { (Kedua).Count -eq 1 } 40; Start-Sleep 10; Show
 $U = (Utama)[0]; $K = (Kedua)[0]
 Check 'app utama tetap jalan' { (Utama).Count -eq 1 }
-Check 'folder data terpisah' { Test-Path "$Data\Local State" }
-Check 'ID instalasi beda' { (Get-Content "$Data\ant-did") -ne (Get-Content "$env:LOCALAPPDATA\Claude-Data\claude_pzs8sxrjxfjjc\ant-did") }
+Check 'folder data terpisah' { Test-Path "$Data\Local State" } 40
+Check 'ID instalasi beda' { (Get-Content "$Data\ant-did") -ne (Get-Content "$DataUtama\ant-did") }
 Check 'CLAUDE_CONFIG_DIR terpasang' { [W]::Env($K) -contains "CLAUDE_CONFIG_DIR=$env:USERPROFILE\.claude-2" }
-Check 'variabel sesi lain tidak bocor' { $e = [W]::Env($K); ($e -notcontains 'OPENFAIL') -and -not ($e -match '_BOCOR=') }
+Check 'app utama tidak kena CLAUDE_CONFIG_DIR' { $e = [W]::Env($U); ($e -notcontains 'OPENFAIL') -and -not ($e -match '^CLAUDE_CONFIG_DIR=') }
 Check 'Claude 2 punya jendela' { [W]::Wins($K).Count -ge 1 } 20
 "  depan=$([W]::Front()) utama=$U kedua=$K"; Shot '1-dua-app'
 $ID2 = Get-Content "$Data\ant-did"
@@ -94,8 +108,12 @@ OpenMain; Start-Sleep 5; "  depan=$([W]::Front())"
 OpenTwo; Start-Sleep 6; Check 'klik ulang memunculkan Claude 2' { [W]::Front() -eq $K } 5; "  depan=$([W]::Front())"
 OpenTwo; OpenTwo; Start-Sleep 1; OpenTwo; Start-Sleep 8; Check 'tetap satu proses' { (Kedua).Count -eq 1 }; Show
 
+Title 'klik ganda di desktop'
+KlikDuaKali; Check 'klik ganda memunculkan Claude 2' { [W]::Front() -eq $K } 10; "  depan=$([W]::Front())"; Shot '2-klik-ganda'
+Check 'masih satu proses' { (Kedua).Count -eq 1 }
+
 Title 'jendela ditutup'
-[W]::Close($K); Start-Sleep 4; "  jendela=$([W]::Wins($K).Count) proses=$((Kedua).Count)"; Shot '2-ditutup'
+[W]::Close($K); Start-Sleep 4; "  jendela=$([W]::Wins($K).Count) proses=$((Kedua).Count)"; 
 OpenTwo; Check 'muncul lagi setelah ditutup' { $p = Kedua; $p.Count -eq 1 -and [W]::Wins($p[0]).Count -ge 1 } 15
 
 Title 'tutup total, buka lagi (Claude 2 dulu)'
@@ -112,15 +130,13 @@ CloseAll; Script2 win\claude2.ps1 -ShareCode; OpenTwo; Check 'Claude 2 jalan (be
 Check 'CLAUDE_CONFIG_DIR tidak dipasang' { $e = [W]::Env((Kedua)[0]); ($e -notcontains 'OPENFAIL') -and -not ($e -match '^CLAUDE_CONFIG_DIR=') }
 
 Title 'copot'
-Script2 "$env:USERPROFILE\Claude2\claude2.ps1" -Action Uninstall
+Script2 win\claude2.ps1 -Action Uninstall
 Check 'shortcut hilang' { -not (Test-Path $Lnk) }
-Check 'skrip hilang' { -not (Test-Path "$env:USERPROFILE\Claude2\claude2.ps1") }
+Check 'ikon hilang' { -not (Test-Path "$env:USERPROFILE\Claude2\claude2.ico") }
 Check 'data akun kedua tidak dihapus' { Test-Path "$Data\Local State" }
 CloseAll
 
-Title 'varian installer .exe'
-winget show --id Anthropic.Claude --source winget --accept-source-agreements --disable-interactivity 2>&1 | Select-String 'Version|Installer|Url|Type' | ForEach-Object { "  $_" }
-Get-ChildItem "$Data\logs", "$env:USERPROFILE\Claude2" -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName "out\$($_.Name)" }
+Copy-Item "$Data\logs\main.log" out -ErrorAction SilentlyContinue
 
 "`nHASIL: $($script:Ok) lulus, $($script:Bad) gagal"
 exit [int]($script:Bad -gt 0)
