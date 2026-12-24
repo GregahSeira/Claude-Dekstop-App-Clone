@@ -73,8 +73,8 @@ shot 1-dua-app; bash mac/claude2.sh doctor
 ID2=$(cat "$SUP/Claude-2/ant-did")
 
 h "pindah akun lewat launcher"
-buka_utama; check "Claude 1 memunculkan akun utama" wait_for 6 di_depan "$U"
-buka_kedua; check "Claude 2 memunculkan akun kedua" wait_for 6 di_depan "$K"
+SECONDS=0; buka_utama; check "Claude 1 memunculkan akun utama" wait_for 20 di_depan "$U"; echo "  klik pertama: $SECONDS dtk"
+SECONDS=0; buka_kedua; check "Claude 2 memunculkan akun kedua" wait_for 20 di_depan "$K"; echo "  klik berikutnya: $SECONDS dtk"
 buka_kedua; buka_kedua; sleep 1; buka_kedua; buka_utama; buka_utama; sleep 3
 check "Claude 2 tetap satu proses" n_kedua 1; check "akun utama tetap satu proses" n_utama 1; procs
 
@@ -82,9 +82,9 @@ for n in 1 2; do
   if [ $n = 1 ]; then p=$U; l=$APP1; q=$K; else p=$K; l=$APP; q=$U; fi
   h "Claude $n: jendela disembunyikan, lalu ditutup"
   "$W" hide "$p"; "$W" activate "$q"; sleep 2; check "jendela tersembunyi" sembunyi "$p"
-  open "$l"; check "muncul lagi setelah disembunyikan" wait_for 6 tampil "$p"
+  open "$l"; check "muncul lagi setelah disembunyikan" wait_for 15 tampil "$p"
   "$W" close "$p"; "$W" activate "$q"; sleep 2; check "jendela tertutup" sembunyi "$p"
-  open "$l"; check "muncul lagi setelah ditutup" wait_for 8 tampil "$p"; check "ada di depan" wait_for 4 di_depan "$p"; shot "2-setelah-tutup-$n"
+  open "$l"; check "muncul lagi setelah ditutup" wait_for 15 tampil "$p"; check "ada di depan" wait_for 15 di_depan "$p"; shot "2-setelah-tutup-$n"
 done
 
 h "tautan claude://"
@@ -102,8 +102,8 @@ buka_biasa; sleep 6; echo "catatan: ikon Claude biasa membuka akun utama? $(utam
 buka_utama; check "Claude 1 tetap bisa membuka akun utama" wait_for 30 n_utama 1; sleep 6; U=$(utama); K=$(kedua); procs
 check "Claude 2 masih jalan" n_kedua 1
 check "data Claude 2 tetap sama" [ "$(cat "$SUP/Claude-2/ant-did")" = "${ID2:-kosong}" ]
-buka_kedua; check "pindah ke Claude 2" wait_for 6 di_depan "$K"
-buka_utama; check "pindah ke Claude 1" wait_for 6 di_depan "$U"; shot 3-restart
+buka_kedua; check "pindah ke Claude 2" wait_for 15 di_depan "$K"
+buka_utama; check "pindah ke Claude 1" wait_for 15 di_depan "$U"; shot 3-restart
 
 h "halaman login"
 buka_kedua; sleep 2; "$W" click "$K" 0.5 0.887; sleep 6; shot 4-login

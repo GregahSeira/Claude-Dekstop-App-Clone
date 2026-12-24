@@ -5,9 +5,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: mac-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   uji:
     strategy:
@@ -15,6 +12,7 @@ jobs:
       matrix:
         os: [xcode-27, macos-26, macos-15-intel]   # xcode-27 = macOS 27
     runs-on: ${{ matrix.os }}
+    concurrency: "uji-${{ matrix.os }}-${{ github.ref }}"   # satu per satu, supaya yang sudah antre lama tidak batal
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5

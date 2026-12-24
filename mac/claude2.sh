@@ -124,6 +124,7 @@ install_launchers() {
   mkdir -p "$DIR"
   install_one 1 "" ""
   install_one 2 "$DATA" "$code"
+  open "$DIR" || true   # tampilkan hasilnya di Finder, supaya gampang ditarik ke Dock
 }
 
 doctor() {
