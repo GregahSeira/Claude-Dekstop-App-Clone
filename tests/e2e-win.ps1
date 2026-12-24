@@ -190,7 +190,8 @@ Title 'buka dua app'
 OpenMain; Check 'app utama jalan' { (Utama).Count -eq 1 } 40; Start-Sleep 8
 OpenTwo; Check 'Claude 2 jalan' { (Kedua).Count -eq 1 } 40; Start-Sleep 10; Show
 $U = (Utama)[0]; $K = (Kedua)[0]
-Check 'app utama tetap jalan' { (Utama).Count -eq 1 }
+# Claude versi .exe lama sebentar punya proses kedua saat meng-update dirinya, jadi ditunggu sampai kembali satu.
+Check 'app utama tetap jalan' { (Utama).Count -eq 1 } 30
 Check 'folder data terpisah' { Test-Path "$Data\Local State" } 40
 Check 'ID instalasi beda' { (Get-Content "$Data\ant-did") -ne (Get-Content "$DataUtama\ant-did") }
 Check 'CLAUDE_CONFIG_DIR terpasang' { [W]::Env($K) -contains "CLAUDE_CONFIG_DIR=$env:USERPROFILE\.claude-2" }
