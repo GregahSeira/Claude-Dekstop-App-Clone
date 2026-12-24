@@ -264,6 +264,17 @@ static class Claude2
     // Windows tidak mengizinkan program menunjuk dirinya sendiri, jadi pemakai yang memilih.
     static int Pilih()
     {
+        if (Pembuka() != "Undecided")
+        {
+            // Dulu pernah memilih app lain untuk tautan ini. Pilihan itu dihapus, supaya Windows bertanya lagi.
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\claude", true))
+                    if (k != null) k.DeleteSubKey("UserChoice", false);
+            }
+            catch (Exception) { }
+            SHChangeNotify(0x08000000, 0x1000, IntPtr.Zero, IntPtr.Zero);
+        }
         bool ditanya = Pembuka() == "Undecided";
         Process.Start(ditanya ? TautanUji : "ms-settings:defaultapps?registeredAppUser=Claude%202");
         for (int i = 0; i < 240 && Terpilih() != 0; i++)

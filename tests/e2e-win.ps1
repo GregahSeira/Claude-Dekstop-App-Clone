@@ -34,6 +34,14 @@ public static class W {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] static extern int AssocQueryString(int f, int s, string a, string e, StringBuilder o, ref int n);
+  [StructLayout(LayoutKind.Sequential)] public struct Kunci { public Guid Grup; public int Nomor; }
+  [StructLayout(LayoutKind.Explicit, Size = 24)] public struct Nilai { [FieldOffset(0)] public short Jenis; [FieldOffset(8)] public IntPtr Teks; }
+  [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IProperti { void GetCount(out int n); void GetAt(int i, out Kunci k); void GetValue(ref Kunci k, out Nilai v); }
+  [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, out IProperti s);
+  // ID taskbar yang ditempel di jendela. Kosong = Windows memakai ID bawaan app-nya.
+  public static string AppId(int pid) { var o = ""; foreach (var h in Wins(pid)) { var iid = typeof(IProperti).GUID; IProperti s; if (SHGetPropertyStoreForWindow(h, ref iid, out s) != 0) continue;
+      var k = new Kunci { Grup = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Nomor = 5 }; Nilai v; s.GetValue(ref k, out v); if (v.Jenis == 31) o = Marshal.PtrToStringUni(v.Teks); } return o; }
   delegate bool Cb(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(Cb c, IntPtr l);
   static long P(IntPtr h, long a) { var b = new byte[8]; IntPtr r; ReadProcessMemory(h, (IntPtr)a, b, (IntPtr)8, out r); return BitConverter.ToInt64(b, 0); }
@@ -73,8 +81,10 @@ function Terpasang { (Test-Path $Lnk1) -and (Test-Path $Lnk) }
 function KlikDuaKali {
     # Klik ganda sungguhan pada ikon di desktop.
     (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-    $cari = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Claude 2'
-    $ikon = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Descendants', $cari)
+    # Jendela dan tombol taskbar-nya juga bernama "Claude 2". Yang dicari cuma ikon di desktop.
+    $nama = New-Object Windows.Automation.PropertyCondition ($AE::NameProperty), 'Claude 2'
+    $jenis = New-Object Windows.Automation.PropertyCondition ($AE::ControlTypeProperty), ([Windows.Automation.ControlType]::ListItem)
+    $ikon = $AE::RootElement.FindFirst('Descendants', (New-Object Windows.Automation.AndCondition $nama, $jenis))
     $p = $ikon.GetClickablePoint(); "  ikon di $($p.X),$($p.Y)"
     [W]::Click($p.X, $p.Y); [W]::Click($p.X, $p.Y)
 }
@@ -85,7 +95,11 @@ function Taskbar {
     $baki = $AE::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition ($AE::ClassNameProperty), 'Shell_TrayWnd'))
     @(Isi $baki | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match '^Claude.* running window' } | Select-Object -Unique)
 }
-function Terpisah { $t = Taskbar; @($t -match '^Claude - 1 ').Count -eq 1 -and @($t -match '^Claude 2 - 1 ').Count -eq 1 }
+function Terpisah {
+    if ([W]::AppId((Kedua)[0]) -ne 'Claude2.Akun' -or [W]::AppId((Utama)[0]) -eq 'Claude2.Akun') { return $false }
+    # Taskbar model lama (Server 2022, Windows 10) tidak bisa dibaca program lain. Buktinya ada di gambar layar.
+    $t = Taskbar; [Environment]::OSVersion.Version.Build -lt 22000 -or (@($t -match '^Claude - 1 ').Count -eq 1 -and @($t -match '^Claude 2 - 1 ').Count -eq 1)
+}
 function Pilih {
     # Klik sungguhan di jendela Windows yang menanyakan app untuk tautan claude: "Claude 1 atau 2", lalu Always atau OK.
     # Isi jendela itu tidak bisa dibaca program lain, jadi letak tombolnya dihitung dari tepi jendela.
@@ -119,10 +133,10 @@ if ($Lama) {
 
 Title 'pasang launcher dengan perintah di README'
 $cmd = "powershell -ExecutionPolicy Bypass -c `"irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/$($Skrip -replace '\\', '/') | iex`""
-# Pertama kali, Windows bertanya app untuk tautan claude. Uji ini mengklik jawabannya seperti pemakai.
+# Pertama kali, Windows bertanya app untuk tautan claude, kecuali di instalan .exe lama. Uji ini mengklik jawabannya seperti pemakai.
 Set-Content "$env:TEMP\pasang.cmd" $cmd -Encoding ascii
 $p = Start-Process "$env:TEMP\pasang.cmd" -PassThru -WindowStyle Hidden -RedirectStandardOutput out\pasang.txt; $null = $p.Handle
-Pilih; [void]$p.WaitForExit(90000); Get-Content out\pasang.txt
+if (-not $Lama) { Pilih }; [void]$p.WaitForExit(90000); Get-Content out\pasang.txt
 Check 'install dari CMD berhasil' { $p.ExitCode -eq 0 -and (Terpasang) }
 Check 'tautan claude diarahkan ke launcher' { [W]::Handler() -eq 'Claude2.Tautan' -and (Get-Content out\pasang.txt) -match '^OK: tautan' }
 Remove-Item $Lnk1, $Lnk, $LnkStart; Invoke-Expression $cmd
@@ -148,7 +162,7 @@ Check 'ID instalasi beda' { (Get-Content "$Data\ant-did") -ne (Get-Content "$Dat
 Check 'CLAUDE_CONFIG_DIR terpasang' { [W]::Env($K) -contains "CLAUDE_CONFIG_DIR=$env:USERPROFILE\.claude-2" }
 Check 'app utama tidak kena CLAUDE_CONFIG_DIR' { $e = [W]::Env($U); ($e -notcontains 'OPENFAIL') -and -not ($e -match '^CLAUDE_CONFIG_DIR=') }
 Check 'Claude 2 punya jendela' { [W]::Wins($K).Count -ge 1 } 20
-Check 'Claude 2 punya tombol taskbar sendiri' { Terpisah } 15; Taskbar
+Check 'Claude 2 punya tombol taskbar sendiri' { Terpisah } 15; Taskbar; "  ID jendela: utama='$([W]::AppId($U))' kedua='$([W]::AppId($K))'"
 Depan; "  utama=$U kedua=$K"; Shot '1-dua-app'
 $ID1 = Get-Content "$DataUtama\ant-did"; $ID2 = Get-Content "$Data\ant-did"
 Script2 $Skrip -Action Doctor
@@ -199,8 +213,9 @@ Check 'CLAUDE_CONFIG_DIR tidak dipasang' { $e = [W]::Env((Kedua)[0]); ($e -notco
 
 Title 'nama user berisi spasi dan tanda baca'
 $asli = $env:USERPROFILE; $aneh = "C:\Budi & Ani's (100% ^ok!)"
-New-Item -ItemType Directory -Force "$aneh\AppData\Roaming", "$aneh\AppData\Local" | Out-Null   # tanpa ini app Claude sendiri gagal jalan
+New-Item -ItemType Directory -Force "$aneh\AppData\Roaming\Microsoft\Windows\Start Menu\Programs", "$aneh\AppData\Local", "$aneh\Desktop" | Out-Null   # tanpa AppData, app Claude sendiri gagal jalan
 CloseAll; $env:USERPROFILE = $aneh; Script2 $Skrip; Start-Process "$aneh\Claude2\claude2.exe" 2; $env:USERPROFILE = $asli
+Check 'dua ikon ada di Desktop itu' { @(Get-ChildItem -LiteralPath "$aneh\Desktop" -Filter 'Claude ?.lnk').Count -eq 2 }
 Check 'folder data benar' { @(Procs | Where-Object { $_.CommandLine.Contains("$aneh\Claude2\claude2-data") }).Count -eq 1 } 30; Show
 Check 'CLAUDE_CONFIG_DIR benar' { $p = @(Procs)[0]; [W]::Env([int]$p.ProcessId) -contains "CLAUDE_CONFIG_DIR=$aneh\.claude-2" }
 Check 'data tertulis di folder itu' { Test-Path -LiteralPath "$aneh\Claude2\claude2-data\Local State" } 40; Start-Sleep 5; Shot '4-nama-aneh'
@@ -216,7 +231,7 @@ icacls $Rumah /remove:d $env:USERNAME | Out-Null; CloseAll; Script2 $Skrip | Out
 
 Title 'copot'
 OpenMain; Check 'app utama jalan' { (Utama).Count -eq 1 } 40; Start-Sleep 5
-Script2 $Skrip -Action Uninstall
+Invoke-Expression ($cmd -replace '"irm (\S+) \| iex"', '"& ([scriptblock]::Create((irm $1))) -Action Uninstall"')   # sama dengan perintah di README
 Check 'shortcut hilang' { -not (Test-Path "$Desktop\Claude [12].lnk") -and -not (Test-Path $LnkStart) }
 Check 'program bantu dan ikon hilang' { -not (Test-Path "$Rumah\*.*") -and -not (Get-Process claude2 -ErrorAction SilentlyContinue) }
 Check 'pendaftaran tautan hilang' { -not (Test-Path HKCU:\Software\Claude2) -and -not (Test-Path HKCU:\Software\Classes\Claude2.Tautan) }
