@@ -72,7 +72,7 @@ Title 'siapkan'; (Get-CimInstance Win32_OperatingSystem).Caption; [Environment]:
 # Mesin uji Windows 11 masih menampilkan layar setup awal yang menutup desktop.
 Get-Process WWAHost, UserOOBEBroker, msoobe -ErrorAction SilentlyContinue | ForEach-Object { "  tutup $($_.Name)"; Stop-Process $_ -Force }
 Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 8 }
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; [W]::Click(800, 100); Start-Sleep 1; Depan; Shot '0-awal'
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; [W]::Click(900, 300); Start-Sleep 1; Depan; Shot '0-awal'
 if ($Lama) {
     winget install --id Anthropic.Claude --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity | Select-Object -Last 3
     Start-Sleep 5; CloseAll; Get-ChildItem "$env:LOCALAPPDATA\AnthropicClaude" | ForEach-Object { "  $($_.Name)" }
@@ -85,11 +85,17 @@ if ($Lama) {
 }
 "  $((Get-AppxPackage -Name Claude).PackageFullName)"
 
-Title 'pasang launcher lewat unduhan, seperti di README'
-$tmp = "$env:TEMP\claude2.ps1"; irm "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/win/claude2.ps1" -OutFile $tmp
-Script2 $tmp; Check 'install berhasil' { $LASTEXITCODE -eq 0 -and (Test-Path $Lnk) }
-Script2 $tmp; Check 'install ulang berhasil' { $LASTEXITCODE -eq 0 -and (Test-Path $Lnk) }
-Remove-Item $tmp
+Title 'pasang launcher dengan perintah di README'
+$cmd = "powershell -ExecutionPolicy Bypass -c `"irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/win/claude2.ps1 | iex`""
+Invoke-Expression $cmd; Check 'install dari PowerShell berhasil' { $LASTEXITCODE -eq 0 -and (Test-Path $Lnk) }
+Remove-Item $Lnk; Set-Content "$env:TEMP\pasang.cmd" $cmd -Encoding ascii; cmd /c "$env:TEMP\pasang.cmd"
+Check 'install dari CMD berhasil' { $LASTEXITCODE -eq 0 -and (Test-Path $Lnk) }
+if (-not $Lama) {
+    # Seperti dipasang lewat tab Code: berjalan di dalam paket Claude, tempat tulisan ke AppData dialihkan.
+    Remove-Item $Lnk, "$env:USERPROFILE\Claude2" -Recurse
+    Invoke-CommandInDesktopPackage -PackageFamilyName Claude_pzs8sxrjxfjjc -AppId Claude -Command powershell.exe -Args "-ExecutionPolicy Bypass -File `"$PWD\win\claude2.ps1`""
+    Check 'install dari dalam app Claude terlihat di luar' { (Test-Path $Lnk) -and (Test-Path "$env:USERPROFILE\Claude2\claude2.ico") } 30
+}
 Check 'ikon dibuat' { (Get-Item "$env:USERPROFILE\Claude2\claude2.ico").Length -gt 1000 }
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk); "  $($s.TargetPath) $($s.Arguments) | $($s.IconLocation)"
 Copy-Item "$env:USERPROFILE\Claude2\claude2.ico" out
@@ -136,11 +142,12 @@ Check 'CLAUDE_CONFIG_DIR tidak dipasang' { $e = [W]::Env((Kedua)[0]); ($e -notco
 
 Title 'nama user berisi spasi dan tanda baca'
 CloseAll; Script2 win\claude2.ps1 | Out-Null; $s = (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk)
-$asli = $env:USERPROFILE; $env:USERPROFILE = "$env:TEMP\Budi & Ani's (100% ^ok!)"; New-Item -ItemType Directory -Force $env:USERPROFILE | Out-Null
-$aneh = $env:USERPROFILE; Start-Process $s.TargetPath -ArgumentList $s.Arguments; $env:USERPROFILE = $asli
+$asli = $env:USERPROFILE; $aneh = "C:\Budi & Ani's (100% ^ok!)"
+New-Item -ItemType Directory -Force "$aneh\AppData\Roaming", "$aneh\AppData\Local" | Out-Null   # tanpa ini app Claude sendiri gagal jalan
+$env:USERPROFILE = $aneh; Start-Process $s.TargetPath -ArgumentList $s.Arguments; $env:USERPROFILE = $asli
 Check 'folder data benar' { @(Procs | Where-Object { $_.CommandLine.Contains("$aneh\Claude2\claude2-data") }).Count -eq 1 } 30; Show
 Check 'CLAUDE_CONFIG_DIR benar' { $p = @(Procs)[0]; [W]::Env([int]$p.ProcessId) -contains "CLAUDE_CONFIG_DIR=$aneh\.claude-2" }
-Check 'data tertulis di folder itu' { Test-Path -LiteralPath "$aneh\Claude2\claude2-data\Local State" } 40
+Check 'data tertulis di folder itu' { Test-Path -LiteralPath "$aneh\Claude2\claude2-data\Local State" } 40; Shot '4-nama-aneh'
 
 Title 'copot'
 Script2 win\claude2.ps1 -Action Uninstall
