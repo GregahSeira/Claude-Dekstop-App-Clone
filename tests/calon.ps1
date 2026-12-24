@@ -93,6 +93,8 @@ static class Claude2
         if (akun == 2 && !Bersama) Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", setelan);
         // Browser yang dibuka dari Claude 2 mewarisi setelan itu, dan tautan dari sana bisa menurunkannya ke akun utama.
         else if (Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") == setelan) Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", null);
+        // Claude versi lama tidak memunculkan lagi jendelanya kalau sedang diminimalkan.
+        foreach (var j in Jendela()) if (j.Value == akun && IsIconic(j.Key)) { ShowWindow(j.Key, 9); SetForegroundWindow(j.Key); break; }
         // Perintah resmi paket Claude, lalu instalan .exe lama.
         foreach (string exe in new[] { @"%LOCALAPPDATA%\Microsoft\WindowsApps\claude-desktop.exe", @"%LOCALAPPDATA%\AnthropicClaude\claude.exe" })
         {
@@ -334,6 +336,8 @@ static class Claude2
     [DllImport("user32.dll")] static extern bool EnumWindows(Tiap tiap, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cara);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Titik t);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Kotak k);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();

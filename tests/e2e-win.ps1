@@ -214,11 +214,11 @@ Title 'tautan dari browser'
 OpenTwo; Start-Sleep 4; Tautan; Check 'tautan masuk ke Claude 2 kalau itu yang terakhir dipakai' { [W]::Front() -eq $K } 15; Depan
 OpenOne; Start-Sleep 4; Tautan; Check 'tautan masuk ke akun utama kalau itu yang terakhir dipakai' { [W]::Front() -eq $U } 15; Depan
 # Saat satu jendela Claude diminimalkan, Windows memajukan yang satunya. Itu baru dihitung dipakai kalau diklik atau dibiarkan di depan.
-OpenTwo; Start-Sleep 4; [W]::Minimize($K); Start-Sleep 1; $naik = [W]::Front() -eq $U; Tautan
+OpenTwo; Start-Sleep 4; [W]::Minimize($K); Start-Sleep 1; $naik = [W]::Front() -eq $U; "  naik=$naik"; Tautan
 Check 'Claude 2 diminimalkan, akun utama muncul sendiri: tautan tetap ke Claude 2' { $naik -and [W]::Front() -eq $K } 15; Depan
-OpenOne; Start-Sleep 4; [W]::Minimize($U); Start-Sleep 1; $naik = [W]::Front() -eq $K; [W]::Click(512, 200); Start-Process charmap; Start-Sleep 2; Depan; Tautan
+OpenOne; Start-Sleep 4; [W]::Minimize($U); Start-Sleep 1; $naik = [W]::Front() -eq $K; "  naik=$naik"; [W]::Click(512, 200); Start-Process charmap; Start-Sleep 2; Depan; Tautan
 Check 'Claude 2 muncul sendiri lalu diklik: tautan ke Claude 2' { $naik -and [W]::Front() -eq $K } 15; Depan; Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process
-OpenOne; Start-Sleep 4; [W]::Minimize($U); Start-Sleep 8; $naik = [W]::Front() -eq $K; Tautan
+OpenOne; Start-Sleep 4; [W]::Minimize($U); Start-Sleep 8; $naik = [W]::Front() -eq $K; "  naik=$naik"; Tautan
 Check 'Claude 2 muncul sendiri lalu dibiarkan di depan: tautan ke Claude 2' { $naik -and [W]::Front() -eq $K } 15; Depan
 OpenOne; Start-Sleep 4
 # Tanda kutip di tautan tidak boleh berubah jadi perintah tambahan untuk Claude.
